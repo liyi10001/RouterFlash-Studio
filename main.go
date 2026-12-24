@@ -17,7 +17,7 @@ import (
 //go:embed web/*
 var webFS embed.FS
 
-const appVersion = "0.1.0-mvp"
+const appVersion = "0.2.0"
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -90,6 +90,51 @@ func main() {
 			"filename": "99-routerflash-init",
 			"target":   "/etc/uci-defaults/99-routerflash-init",
 			"script":   script,
+		})
+	})
+
+	mux.HandleFunc("POST /api/download", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			URL      string `json:"url"`
+			SHA256   string `json:"sha256"`
+			Filename string `json:"filename"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "无效的下载参数"})
+			return
+		}
+		if err := dlManager.startDownload(req.URL, req.SHA256, req.Filename); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusAccepted, dlManager.getStatus())
+	})
+
+	mux.HandleFunc("GET /api/download/status", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, dlManager.getStatus())
+	})
+
+	mux.HandleFunc("POST /api/verify-local", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Path     string `json:"path"`
+			Expected string `json:"expected"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Path) == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请提供有效的本地镜像路径"})
+			return
+		}
+		sum, size, err := computeFileSHA256(strings.TrimSpace(req.Path))
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("读取文件失败: %v", err)})
+			return
+		}
+		expected := strings.ToLower(strings.TrimSpace(req.Expected))
+		writeJSON(w, http.StatusOK, map[string]any{
+			"path":      strings.TrimSpace(req.Path),
+			"sizeBytes": size,
+			"sizeHuman": formatBytes(size),
+			"sha256":    sum,
+			"verified":  expected == "" || sum == expected,
 		})
 	})
 

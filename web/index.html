@@ -87,6 +87,17 @@
         </div>
         <div class="list" id="fwList"></div>
 
+        <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);">
+          <h2 style="margin-bottom:8px;"><span>1.5 下载镜像或校验本地文件 (SHA256)</span></h2>
+          <div style="display:flex;gap:8px;margin-bottom:8px;">
+            <input id="dlUrl" placeholder="粘贴 .img / .img.gz 直链下载，或输入本地文件路径校验" />
+            <button id="dlStartBtn" style="white-space:nowrap;">直链下载</button>
+            <button id="verifyLocalBtn" style="white-space:nowrap;">校验本地</button>
+          </div>
+          <input id="expectedSha" placeholder="可选：填入官方 SHA256 校验值用于自动比对" style="margin-bottom:6px;" />
+          <div id="dlStatus" class="meta"></div>
+        </div>
+
         <h2 style="margin-top:18px;"><span>2. 目标存储介质</span><button id="refreshDisks">刷新磁盘</button></h2>
         <select id="diskSelect"></select>
         <div class="actions">
@@ -279,6 +290,55 @@
       const box = document.getElementById('logBox');
       box.style.display = 'block';
       box.innerHTML = (data.logs || [data.error]).map(l => `<div>${l}</div>`).join('');
+    };
+
+    let dlTimer = null;
+    async function pollDownload() {
+      const res = await fetch('/api/download/status');
+      const st = await res.json();
+      const el = document.getElementById('dlStatus');
+      if (st.state === 'downloading') {
+        el.textContent = `下载中 ${st.percent || 0}% (${(st.downloaded/1048576).toFixed(1)} MB)...`;
+        dlTimer = setTimeout(pollDownload, 500);
+      } else if (st.state === 'done') {
+        el.textContent = `✅ 下载并校验完成：${st.destPath} | SHA256: ${st.sha256}`;
+      } else if (st.state === 'error') {
+        el.textContent = `❌ ${st.error}`;
+      }
+    }
+
+    document.getElementById('dlStartBtn').onclick = async () => {
+      const url = document.getElementById('dlUrl').value.trim();
+      const sha256 = document.getElementById('expectedSha').value.trim();
+      const res = await fetch('/api/download', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ url, sha256 }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        document.getElementById('dlStatus').textContent = `❌ ${data.error || '下载启动失败'}`;
+        return;
+      }
+      if (dlTimer) clearTimeout(dlTimer);
+      pollDownload();
+    };
+
+    document.getElementById('verifyLocalBtn').onclick = async () => {
+      const path = document.getElementById('dlUrl').value.trim();
+      const expected = document.getElementById('expectedSha').value.trim();
+      const el = document.getElementById('dlStatus');
+      el.textContent = '正在计算 SHA256...';
+      const res = await fetch('/api/verify-local', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ path, expected }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        el.textContent = `❌ ${data.error || '校验失败'}`;
+        return;
+      }
+      const badge = data.verified ? '✅ 校验通过' : '⚠️ SHA256 不匹配';
+      el.textContent = `${badge} (${data.sizeHuman}) | SHA256: ${data.sha256}`;
     };
 
     loadInfo(); loadCatalog(); loadDisks(); updatePreview();
