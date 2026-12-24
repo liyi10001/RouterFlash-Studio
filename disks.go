@@ -3,10 +3,53 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"os/exec"
 	"runtime"
 	"strings"
 )
+
+// detectDefaultGateway detects the local host's current IPv4 default gateway (typically the hard router).
+func detectDefaultGateway() string {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		ps := `(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object RouteMetric | Select-Object -First 1 -ExpandProperty NextHop)`
+		cmd = exec.Command("powershell", "-NoProfile", "-Command", ps)
+		hideCmdWindow(cmd)
+	case "linux":
+		cmd = exec.Command("sh", "-c", "ip -4 route show default | awk '{print $3; exit}'")
+	default:
+		return ""
+	}
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	ip := strings.TrimSpace(string(out))
+	if parsed := net.ParseIP(ip); parsed != nil && parsed.To4() != nil {
+		return ip
+	}
+	return ""
+}
+
+// suggestSiblingIP turns e.g. "192.168.31.1" into "192.168.31.2" (or ".3" if gateway ends in .2).
+func suggestSiblingIP(gw string) string {
+	parsed := net.ParseIP(strings.TrimSpace(gw))
+	if parsed == nil {
+		return ""
+	}
+	v4 := parsed.To4()
+	if v4 == nil {
+		return ""
+	}
+	if v4[3] == 2 {
+		v4[3] = 3
+	} else {
+		v4[3] = 2
+	}
+	return v4.String()
+}
 
 // DiskInfo represents a removable target drive candidate.
 type DiskInfo struct {

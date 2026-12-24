@@ -208,8 +208,8 @@
           </div>
           <div class="row">
             <div>
-              <label class="field">LAN 管理 IP</label>
-              <input id="lanIp" value="192.168.1.2" />
+              <label class="field">LAN 管理 IP（软路由自己）</label>
+              <input id="lanIp" value="192.168.2.2" />
             </div>
             <div>
               <label class="field">后台管理密码 (root)</label>
@@ -217,16 +217,26 @@
             </div>
           </div>
           <div class="info-box" id="wiringBox" style="margin:0 0 10px;border-color:rgba(59,130,246,.45);background:rgba(59,130,246,.08);"></div>
-          <div class="row" id="bypassFields" style="display:none;">
-            <div>
-              <label class="field">主路由网关 IP</label>
-              <input id="gateway" value="192.168.1.1" />
+        <div class="row" id="bypassFields" style="display:none;">
+          <div>
+            <label class="field">主路由（硬路由）网关 IP</label>
+            <div class="inline-row">
+              <input id="gateway" value="192.168.2.1" />
+              <button id="detectGwBtn" style="white-space:nowrap;padding:7px 9px;" title="自动读取当前电脑所连硬路由的默认网关">检测</button>
             </div>
-            <div>
-              <label class="field">DNS 服务器</label>
-              <input id="dns" value="223.5.5.5, 119.29.29.29" />
+            <div class="inline-row" style="margin-top:4px;gap:4px;flex-wrap:wrap;">
+              <button type="button" class="gw-chip" data-gw="192.168.31.1" style="padding:2px 6px;font-size:11px;">小米 .31.1</button>
+              <button type="button" class="gw-chip" data-gw="192.168.50.1" style="padding:2px 6px;font-size:11px;">华硕 .50.1</button>
+              <button type="button" class="gw-chip" data-gw="192.168.3.1" style="padding:2px 6px;font-size:11px;">华为 .3.1</button>
+              <button type="button" class="gw-chip" data-gw="192.168.2.1" style="padding:2px 6px;font-size:11px;">常见 .2.1</button>
+              <button type="button" class="gw-chip" data-gw="192.168.0.1" style="padding:2px 6px;font-size:11px;">常见 .0.1</button>
             </div>
           </div>
+          <div>
+            <label class="field">DNS 服务器</label>
+            <input id="dns" value="223.5.5.5, 119.29.29.29" />
+          </div>
+        </div>
           <div class="row" id="pppoeFields" style="display:none;">
             <div>
               <label class="field">宽带账号 (PPPoE)</label>
@@ -440,19 +450,22 @@
 
     function renderWiringGuide(mode, lanIp, gateway) {
       const box = document.getElementById('wiringBox');
-      const gw = gateway || '192.168.1.1';
-      const ip = lanIp || '192.168.1.2';
+      const gw = gateway || '192.168.2.1';
+      const ip = lanIp || '192.168.2.2';
       let title = '';
       let diagram = '';
       let tip = '';
+      const gwWarn = (gw === '192.168.1.1' && (mode === 'bypass_dhcp' || mode === 'bypass'))
+        ? ' ⚠️ 注意：192.168.1.1 通常是光猫管理地址，请确认这是硬路由 IP（点上方「检测」可自动读取当前硬路由网关）。'
+        : '';
       if (mode === 'bypass_dhcp') {
         title = '接线示意图（旁路由接管 DHCP · 不动原拨号和 Wi-Fi）：';
         diagram = `光纤 → 光猫(桥接 · 关IPv6) → 硬路由(${gw} · 拨号/Wi-Fi不变 · 关DHCP + 关IPv6)\n                                 ├── 手机/电脑/电视（自动向软路由拿 IPv4）\n                                 └── 网线 → 软路由(LAN口: ${ip} · WAN口留空 · 已关IPv6)`;
-        tip = `重要顺序：先确认软路由启动正常（打开 http://${ip}），再去硬路由后台「关闭 IPv6」和「关闭 DHCP」；下发网关与 DNS 自动指向 ${ip}。`;
+        tip = `重要顺序：先确认软路由启动正常（打开 http://${ip}），再去硬路由后台「关闭 IPv6」和「关闭 DHCP」；下发网关与 DNS 自动指向 ${ip}。${gwWarn}`;
       } else if (mode === 'bypass') {
         title = '接线示意图（旁路由关 DHCP · 手动指网关）：';
         diagram = `光纤 → 光猫(关IPv6) → 主路由(${gw} · 正常开 DHCP 与 Wi-Fi · 关IPv6)\n                          ├── 普通设备（走主路由）\n                          └── 网线 → 软路由(LAN口: ${ip} · WAN口留空 · 已关IPv6)`;
-        tip = `提示：软路由已自动关 DHCP 和 IPv6，绝不抢地址；需要走软路由的设备把网关/DNS 手动改成 ${ip}。`;
+        tip = `提示：软路由已自动关 DHCP 和 IPv6，绝不抢地址；需要走软路由的设备把网关/DNS 手动改成 ${ip}。${gwWarn}`;
       } else if (mode === 'main_pppoe') {
         title = '接线示意图（主路由 PPPoE 拨号）：';
         diagram = `光纤 → 光猫(桥接LAN) ──网线──→ 软路由(WAN口 · 填宽带账号)\n                                 软路由(LAN口: ${ip}) ──网线──→ 交换机 / AP路由器 / 电脑`;
@@ -669,6 +682,41 @@
         document.getElementById('dlStatus').textContent = `ℹ️ ${data.error || '请手动输入路径'}`;
       }
     };
+    function applyGatewayPreset(gw) {
+      document.getElementById('gateway').value = gw;
+      const parts = gw.split('.');
+      if (parts.length === 4) {
+        parts[3] = parts[3] === '2' ? '3' : '2';
+        document.getElementById('lanIp').value = parts.join('.');
+      }
+      updatePreview();
+    }
+
+    document.querySelectorAll('.gw-chip').forEach(btn => {
+      btn.onclick = () => applyGatewayPreset(btn.dataset.gw);
+    });
+
+    document.getElementById('detectGwBtn').onclick = async () => {
+      const btn = document.getElementById('detectGwBtn');
+      btn.disabled = true;
+      btn.textContent = '检测中';
+      try {
+        const res = await fetch('/api/network/gateway');
+        const data = await res.json();
+        if (data.found && data.gateway) {
+          document.getElementById('gateway').value = data.gateway;
+          if (data.suggestedLanIp) document.getElementById('lanIp').value = data.suggestedLanIp;
+          document.getElementById('probeStatus').textContent = `✅ 已检测到本机当前网关：${data.gateway}，已自动推荐软路由 IP：${data.suggestedLanIp}`;
+          updatePreview();
+        } else {
+          document.getElementById('probeStatus').textContent = '⚪ 未能检测到默认网关，请点下方品牌预设或手动填写。';
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '检测';
+      }
+    };
+
     document.getElementById('refreshDownloadsBtn').onclick = loadDownloads;
     document.getElementById('probeRouterBtn').onclick = async () => {
       const ip = document.getElementById('lanIp').value.trim();

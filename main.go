@@ -19,7 +19,7 @@ import (
 //go:embed web/*
 var webFS embed.FS
 
-const appVersion = "0.5.1"
+const appVersion = "0.5.2"
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -108,6 +108,19 @@ func main() {
 
 	mux.HandleFunc("GET /api/disks", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, detectRemovableDisks())
+	})
+
+	mux.HandleFunc("GET /api/network/gateway", func(w http.ResponseWriter, r *http.Request) {
+		gw := detectDefaultGateway()
+		if gw == "" {
+			writeJSON(w, http.StatusOK, map[string]any{"found": false, "gateway": "", "suggestedLanIp": ""})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"found":          true,
+			"gateway":        gw,
+			"suggestedLanIp": suggestSiblingIP(gw),
+		})
 	})
 
 	mux.HandleFunc("POST /api/disk/eject", func(w http.ResponseWriter, r *http.Request) {
