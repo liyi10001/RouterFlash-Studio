@@ -73,3 +73,26 @@ func TestGenerateInitScriptDisableIPv6(t *testing.T) {
 		}
 	}
 }
+
+func TestGenerateExpandScriptCoverage(t *testing.T) {
+	full := generateInitScript(InitConfig{
+		Mode:       "main_dhcp",
+		AutoExpand: true,
+	})
+	checks := []string{
+		"/root/expand-storage.sh",
+		"mmcblk*p[0-9]*",
+		"nvme*p[0-9]*",
+		"resizepart",
+		"resize2fs",
+		"rf_overlay",
+		"fstab.rf_overlay.target='/overlay'",
+		"--install-deps",
+		"--apply",
+	}
+	for _, want := range checks {
+		if !strings.Contains(full, want) {
+			t.Errorf("expected expand script to contain %q", want)
+		}
+	}
+}

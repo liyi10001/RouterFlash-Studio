@@ -243,7 +243,13 @@
             <label><input type="checkbox" id="disableIpv6" checked /> 全面关闭 IPv6（推荐默认）</label>
             <label><input type="checkbox" id="installZhCn" checked /> 自动装中文界面</label>
             <label><input type="checkbox" id="enableSsh" checked /> 开启 SSH</label>
-            <label><input type="checkbox" id="autoExpand" checked /> 扩容检测</label>
+            <label><input type="checkbox" id="autoExpand" checked /> 注入安全扩容脚本（告别默认 128MB）</label>
+          </div>
+          <div class="info-box" style="margin-bottom:10px;border-color:rgba(16,185,129,.4);background:rgba(16,185,129,.08);">
+            <strong>扩容小贴士：</strong>刷写前<strong>不用格式化 U 盘/TF 卡</strong>。写入后若仍显示 128MB：<br/>
+            • <strong>ext4</strong>：装好工具后首启自动原地拉满整张卡；<br/>
+            • <strong>squashfs</strong>：运行 <code>sh /root/expand-storage.sh --install-deps &amp;&amp; sh /root/expand-storage.sh --apply</code>（无损建第 3 分区作大容量 overlay，防变砖）；<br/>
+            • <strong>iStoreOS</strong>：后台已自带图形化扩容。
           </div>
           <label class="field">自定义首启命令（可选）</label>
           <textarea id="customScript" placeholder="# 例如：自定义防火墙或插件初始化命令"></textarea>
@@ -251,6 +257,7 @@
           <div class="actions">
             <button id="injectBtn" class="primary">离线注入镜像 / 生成便携首启包</button>
             <button id="downloadScriptBtn">导出 99-routerflash-init</button>
+            <button id="downloadExpandBtn">导出 expand-storage.sh</button>
             <button id="copyCmdBtn">复制一键应用命令</button>
           </div>
           <div id="injectStatus" class="meta" style="margin-top:6px;"></div>
@@ -267,6 +274,7 @@
     let currentDistro = 'all';
     let selectedFwId = '';
     let latestScript = '';
+    let latestExpandScript = '';
     let latestApplyCmd = '';
     let currentDisks = [];
     let catalogItems = [];
@@ -424,6 +432,7 @@
       });
       const data = await res.json();
       latestScript = data.script || '';
+      latestExpandScript = data.expandScript || '';
       latestApplyCmd = data.applyCommand || '';
       document.getElementById('scriptPreview').textContent = latestScript;
       document.getElementById('applyCmdBox').textContent = '写盘首启后一键导入：' + latestApplyCmd;
@@ -514,6 +523,15 @@
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = '99-routerflash-init';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    };
+
+    document.getElementById('downloadExpandBtn').onclick = () => {
+      const blob = new Blob([latestExpandScript], {type: 'text/x-shellscript;charset=utf-8'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'expand-storage.sh';
       a.click();
       URL.revokeObjectURL(a.href);
     };

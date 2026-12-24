@@ -18,7 +18,7 @@ import (
 //go:embed web/*
 var webFS embed.FS
 
-const appVersion = "0.4.2"
+const appVersion = "0.4.3"
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -155,6 +155,7 @@ func main() {
 			"filename":     "99-routerflash-init",
 			"target":       "/etc/uci-defaults/99-routerflash-init",
 			"script":       script,
+			"expandScript": generateExpandScript(),
 			"applyCommand": generateApplyCommand(cfg),
 		})
 	})

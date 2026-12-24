@@ -233,6 +233,13 @@ func (m *flashManager) run(ctx context.Context, req FlashRequest) {
 		s.VerifyOK = verifyOK
 	})
 	m.addLog("全部写入与校验流程已完成！现在可点击「安全弹出」后插入软路由通电启动。")
+	if info.UncompressedBytes > 0 {
+		if diskInfo, dErr := verifyWindowsDiskSafe(req.DiskPath); dErr == nil && diskInfo.SizeBytes > info.UncompressedBytes+512*1024*1024 {
+			freeBytes := diskInfo.SizeBytes - info.UncompressedBytes
+			m.addLog(fmt.Sprintf("扩容提示：镜像仅占 %s，目标盘共 %s，尾部约 %s 未分配。首启后运行 sh /root/expand-storage.sh --apply 即可告别默认 128MB！",
+				info.UncompressedHuman, diskInfo.SizeHuman, formatBytes(freeBytes)))
+		}
+	}
 	if scriptPath != "" {
 		m.addLog("首启脚本已保存至: " + scriptPath)
 	}

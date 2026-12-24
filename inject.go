@@ -192,6 +192,9 @@ func exportCompanionBundle(baseDir string, cfg InitConfig, script string) (strin
 	if err := os.WriteFile(filepath.Join(bundleDir, "apply-firstboot.sh"), []byte(applySh), 0o755); err != nil {
 		return "", "", "", err
 	}
+	if err := os.WriteFile(filepath.Join(bundleDir, "expand-storage.sh"), []byte(generateExpandScript()), 0o755); err != nil {
+		return "", "", "", err
+	}
 
 	readme := fmt.Sprintf(
 		"RouterFlash Studio 首启配置伴随包\n"+
