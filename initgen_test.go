@@ -119,3 +119,18 @@ func TestGenerateInitScriptBypassDHCP(t *testing.T) {
 		}
 	}
 }
+
+func TestGenerateInitScriptWANAutoDetectAndReload(t *testing.T) {
+	script := generateInitScript(InitConfig{
+		Mode:      "main_pppoe",
+		PPPoEUser: "u1",
+		PPPoEPass: "p1",
+	})
+	if !strings.Contains(script, "FREE_CNT") || !strings.Contains(script, "/etc/init.d/network reload") {
+		t.Fatalf("expected x86 WAN auto-detect and network reload in script:\n%s", script)
+	}
+	cmd := generateApplyCommand(InitConfig{LanIP: "192.168.1.2"})
+	if !strings.Contains(cmd, "StrictHostKeyChecking=no") {
+		t.Fatalf("expected host key bypass for re-flashed routers in apply command: %s", cmd)
+	}
+}

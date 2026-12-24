@@ -9,10 +9,68 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
 )
+
+// LocalImageItem describes a downloaded firmware image inside defaultDownloadDir().
+type LocalImageItem struct {
+	Name      string `json:"name"`
+	Path      string `json:"path"`
+	SizeBytes int64  `json:"sizeBytes"`
+	SizeHuman string `json:"sizeHuman"`
+	ModTime   string `json:"modTime"`
+}
+
+func listDownloadedImages() []LocalImageItem {
+	dir := defaultDownloadDir()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return []LocalImageItem{}
+	}
+	items := make([]LocalImageItem, 0, len(entries))
+	for _, ent := range entries {
+		if ent.IsDir() {
+			continue
+		}
+		name := ent.Name()
+		lower := strings.ToLower(name)
+		if !strings.HasSuffix(lower, ".img") && !strings.HasSuffix(lower, ".img.gz") && !strings.HasSuffix(lower, ".part") {
+			continue
+		}
+		info, err := ent.Info()
+		if err != nil {
+			continue
+		}
+		items = append(items, LocalImageItem{
+			Name:      name,
+			Path:      filepath.Join(dir, name),
+			SizeBytes: info.Size(),
+			SizeHuman: formatBytes(info.Size()),
+			ModTime:   info.ModTime().Format("2006-01-02 15:04"),
+		})
+	}
+	sort.Slice(items, func(i, j int) bool {
+		return items[i].ModTime > items[j].ModTime
+	})
+	return items
+}
+
+func deleteDownloadedImage(name string) error {
+	clean := filepath.Base(strings.TrimSpace(name))
+	if clean == "" || clean == "." || clean == ".." || clean != strings.TrimSpace(name) {
+		return errors.New("无效的文件名")
+	}
+	lower := strings.ToLower(clean)
+	if !strings.HasSuffix(lower, ".img") && !strings.HasSuffix(lower, ".img.gz") && !strings.HasSuffix(lower, ".part") {
+		return errors.New("仅允许删除镜像文件 (.img / .img.gz / .part)")
+	}
+	dir := defaultDownloadDir()
+	target := filepath.Join(dir, clean)
+	return os.Remove(target)
+}
 
 // DownloadStatus tracks an active or completed firmware download.
 type DownloadStatus struct {

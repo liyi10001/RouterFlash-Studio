@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -18,7 +19,7 @@ import (
 //go:embed web/*
 var webFS embed.FS
 
-const appVersion = "0.4.4"
+const appVersion = "0.5.0"
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -179,6 +180,67 @@ func main() {
 
 	mux.HandleFunc("GET /api/download/status", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, dlManager.getStatus())
+	})
+
+	mux.HandleFunc("POST /api/dialog/open-file", func(w http.ResponseWriter, r *http.Request) {
+		path, err := openImageFileDialog()
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"path": path})
+	})
+
+	mux.HandleFunc("GET /api/downloads", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"dir":   defaultDownloadDir(),
+			"items": listDownloadedImages(),
+		})
+	})
+
+	mux.HandleFunc("POST /api/downloads/delete", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Name string `json:"name"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "无效的请求参数"})
+			return
+		}
+		if err := deleteDownloadedImage(req.Name); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	})
+
+	mux.HandleFunc("POST /api/router/probe", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			IP string `json:"ip"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "无效的 IP 参数"})
+			return
+		}
+		ip := strings.TrimSpace(req.IP)
+		if net.ParseIP(ip) == nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请输入有效的 IPv4 地址"})
+			return
+		}
+		checkPort := func(port string) bool {
+			c, err := net.DialTimeout("tcp", net.JoinHostPort(ip, port), 1500*time.Millisecond)
+			if err != nil {
+				return false
+			}
+			_ = c.Close()
+			return true
+		}
+		httpOK := checkPort("80")
+		sshOK := checkPort("22")
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ip":     ip,
+			"http80": httpOK,
+			"ssh22":  sshOK,
+		})
 	})
 
 	mux.HandleFunc("POST /api/verify-local", func(w http.ResponseWriter, r *http.Request) {

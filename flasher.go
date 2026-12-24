@@ -21,6 +21,7 @@ type FlashRequest struct {
 	DryRun       bool       `json:"dryRun"`       // Defaults to true unless explicitly false + confirmed
 	ConfirmRisk  bool       `json:"confirmRisk"`  // Required for real write
 	ConfirmToken string     `json:"confirmToken"` // Must equal expectedConfirmToken(DiskPath)
+	FullVerify   bool       `json:"fullVerify"`   // Read back entire image for SHA-256 verification
 	SaveInitFile bool       `json:"saveInitFile"` // Save 99-routerflash-init beside the image/output dir
 	Init         InitConfig `json:"init"`
 }
@@ -212,7 +213,7 @@ func (m *flashManager) run(ctx context.Context, req FlashRequest) {
 		s.Stage = "准备写入磁盘"
 	})
 
-	verifyOK, err := writeImageToPhysicalDisk(ctx, req.ImagePath, info, req.DiskPath, m)
+	verifyOK, err := writeImageToPhysicalDisk(ctx, req.ImagePath, info, req.DiskPath, req.FullVerify, m)
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
 			m.addLog("任务已按用户请求安全中止。")
@@ -285,6 +286,11 @@ func (m *flashManager) runDryRun(ctx context.Context, req FlashRequest, script, 
 	}
 	if req.Init.DisableIPv6 {
 		m.addLog("IPv6 检查: 已包含完整关闭规则（LAN/WAN/wan6/RA/DHCPv6/NDP/filter_aaaa）")
+	}
+	if req.FullVerify {
+		m.addLog("校验策略: 已启用全量回读 SHA256 校验（实机写盘时生效）")
+	} else {
+		m.addLog("校验策略: 快速校验头部 1 MiB SHA256（可在步骤 4 勾选全量校验）")
 	}
 	m.addLog("安全演练模式 (Dry-Run): 未对物理磁盘执行任何擦写。")
 	m.addLog("实机写盘口令预览: " + expectedConfirmToken(req.DiskPath))

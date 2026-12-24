@@ -168,7 +168,7 @@ func releaseVolumes(handles []syscall.Handle) {
 	}
 }
 
-func writeImageToPhysicalDisk(ctx context.Context, imagePath string, info *ImageInfo, diskPath string, m *flashManager) (bool, error) {
+func writeImageToPhysicalDisk(ctx context.Context, imagePath string, info *ImageInfo, diskPath string, fullVerify bool, m *flashManager) (bool, error) {
 	if !isAdmin() {
 		return false, errors.New("需要管理员权限才能写入物理磁盘")
 	}
@@ -218,6 +218,7 @@ func writeImageToPhysicalDisk(ctx context.Context, imagePath string, info *Image
 	m.update(func(s *FlashStatus) { s.Stage = "正在写入镜像" })
 	buf := make([]byte, writeChunkSize)
 	sampleHash := sha256.New()
+	fullHash := sha256.New()
 	var sampleCaptured int64
 	var writtenTotal int64
 	startTime := time.Now()
@@ -232,6 +233,9 @@ func writeImageToPhysicalDisk(ctx context.Context, imagePath string, info *Image
 		n, readErr := io.ReadFull(reader, buf)
 		if n > 0 {
 			chunk := buf[:n]
+			if fullVerify {
+				_, _ = fullHash.Write(chunk)
+			}
 			if sampleCaptured < verifySampleSize {
 				need := int64(verifySampleSize) - sampleCaptured
 				if int64(len(chunk)) < need {
@@ -279,8 +283,56 @@ func writeImageToPhysicalDisk(ctx context.Context, imagePath string, info *Image
 		m.addLog(fmt.Sprintf("提示: FlushFileBuffers 返回: %v", err))
 	}
 
-	// Read back first 1 MiB (or sampleCaptured) to verify data actually landed intact.
-	m.update(func(s *FlashStatus) { s.Stage = "回读校验中"; s.State = "verifying" })
+	// Read back either the entire written image or the first 1 MiB to verify data landed intact.
+	if fullVerify {
+		m.update(func(s *FlashStatus) { s.Stage = "全量回读校验中"; s.State = "verifying"; s.Percent = 0 })
+		if err := seekStart(diskHandle); err != nil {
+			return false, fmt.Errorf("回读定位失败: %w", err)
+		}
+		readHash := sha256.New()
+		vbuf := make([]byte, writeChunkSize)
+		var verifiedBytes int64
+		for verifiedBytes < writtenTotal {
+			select {
+			case <-ctx.Done():
+				return false, context.Canceled
+			default:
+			}
+			want := int64(len(vbuf))
+			remain := writtenTotal - verifiedBytes
+			if remain < want {
+				want = remain
+			}
+			alignedWant := want
+			if rem := alignedWant % 512; rem != 0 {
+				alignedWant += 512 - rem
+			}
+			var got int
+			for int64(got) < alignedWant {
+				var nr uint32
+				if err := syscall.ReadFile(diskHandle, vbuf[got:alignedWant], &nr, nil); err != nil {
+					return false, fmt.Errorf("全量回读校验失败 (偏移 %d): %w", verifiedBytes, err)
+				}
+				if nr == 0 {
+					return false, errors.New("全量回读校验提前遇到磁盘末尾")
+				}
+				got += int(nr)
+			}
+			_, _ = readHash.Write(vbuf[:want])
+			verifiedBytes += want
+			pct := int((verifiedBytes * 100) / writtenTotal)
+			m.update(func(s *FlashStatus) { s.Percent = pct })
+		}
+		expectedFull := hex.EncodeToString(fullHash.Sum(nil))
+		actualFull := hex.EncodeToString(readHash.Sum(nil))
+		if !bytes.Equal([]byte(expectedFull), []byte(actualFull)) {
+			return false, fmt.Errorf("全量回读校验不匹配：期望 %s，实际 %s", expectedFull[:16], actualFull[:16])
+		}
+		m.addLog(fmt.Sprintf("全量 %s 回读 SHA256 校验通过 (%s)", formatBytes(writtenTotal), actualFull[:16]))
+		return true, nil
+	}
+
+	m.update(func(s *FlashStatus) { s.Stage = "头部回读校验中"; s.State = "verifying" })
 	if err := seekStart(diskHandle); err != nil {
 		return false, fmt.Errorf("回读定位失败: %w", err)
 	}

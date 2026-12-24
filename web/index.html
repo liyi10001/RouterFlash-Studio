@@ -126,7 +126,8 @@
           <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);">
             <label class="field">直链下载或本地镜像路径（支持 `.img` / `.img.gz`）</label>
             <div class="inline-row" style="margin-bottom:8px;">
-              <input id="imgPathInput" placeholder="粘贴下载链接，或填入本地路径例如 C:\Users\...\istoreos.img.gz" />
+              <input id="imgPathInput" placeholder="点「浏览」选本地文件，或粘贴下载链接" />
+              <button id="browseBtn" style="white-space:nowrap;">浏览...</button>
               <button id="dlStartBtn" style="white-space:nowrap;">下载</button>
               <button id="verifyLocalBtn" style="white-space:nowrap;">SHA256</button>
               <button id="inspectBtn" class="primary" style="white-space:nowrap;">解析镜像</button>
@@ -134,6 +135,13 @@
             <input id="expectedSha" placeholder="可选：填入官方 SHA256 校验值用于自动比对" />
             <div id="dlStatus" class="meta" style="margin-top:6px;"></div>
             <div id="inspectBox" class="info-box" style="display:none;"></div>
+            <div style="margin-top:10px;">
+              <div class="inline-row" style="justify-content:space-between;">
+                <span class="meta">已下载镜像管理</span>
+                <button id="refreshDownloadsBtn" style="padding:3px 8px;font-size:11px;">刷新列表</button>
+              </div>
+              <div id="downloadsList" class="meta" style="margin-top:4px;"></div>
+            </div>
           </div>
         </div>
 
@@ -169,6 +177,9 @@
           <div class="actions">
             <button class="primary" id="startFlashBtn">运行安全演练（Dry-Run）</button>
             <button id="cancelFlashBtn" disabled>取消任务</button>
+            <label style="font-size:12px;display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+              <input type="checkbox" id="fullVerify" style="width:auto;" /> 全量回读校验（更稳但稍慢）
+            </label>
             <span class="meta" id="flashSummary">就绪</span>
           </div>
           <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
@@ -260,9 +271,11 @@
             <button id="injectBtn" class="primary">离线注入镜像 / 生成便携首启包</button>
             <button id="downloadScriptBtn">导出 99-routerflash-init</button>
             <button id="downloadExpandBtn">导出 expand-storage.sh</button>
+            <button id="probeRouterBtn">探测软路由在线</button>
             <button id="copyCmdBtn">复制一键应用命令</button>
           </div>
-          <div id="injectStatus" class="meta" style="margin-top:6px;"></div>
+          <div id="probeStatus" class="meta" style="margin-top:6px;"></div>
+          <div id="injectStatus" class="meta" style="margin-top:4px;"></div>
           <div class="cmd-box" id="applyCmdBox"></div>
 
           <h2 style="margin-top:14px;"><span>实时预览：/etc/uci-defaults/99-routerflash-init</span></h2>
@@ -333,8 +346,9 @@
         const el = document.createElement('div');
         el.className = 'item' + (item.id === selectedFwId ? ' selected' : '');
         const shaTag = item.sha256 ? ' · 含官方 SHA256' : '';
+        const fsTag = item.filesystem === 'ext4' ? '可写·易扩容' : '只读·防变砖';
         el.innerHTML = `<div class="item-top"><span>${item.distroLabel} · ${item.device}</span><span>${item.sizeHint}</span></div>
-          <div class="meta">${item.bootMode} · ${item.filesystem} · ${item.version}${shaTag}</div>
+          <div class="meta">${item.bootMode} · ${item.filesystem} (${fsTag}) · ${item.version}${shaTag}</div>
           <div class="meta">${item.notes}</div>`;
         el.onclick = () => {
           selectedFwId = item.id;
@@ -598,10 +612,81 @@
       } else if (st.state === 'done') {
         el.textContent = `✅ 下载完成：${st.destPath} | SHA256: ${st.sha256}`;
         document.getElementById('imgPathInput').value = st.destPath;
+        loadDownloads();
       } else if (st.state === 'error') {
         el.textContent = `❌ ${st.error}`;
       }
     }
+
+    async function loadDownloads() {
+      const box = document.getElementById('downloadsList');
+      const res = await fetch('/api/downloads');
+      const data = await res.json();
+      const items = data.items || [];
+      box.textContent = '';
+      if (!items.length) {
+        box.textContent = `暂无已下载镜像（目录：${data.dir}）`;
+        return;
+      }
+      items.forEach(it => {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;margin-top:4px;background:var(--panel);';
+        const info = document.createElement('span');
+        info.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+        info.textContent = `${it.name} (${it.sizeHuman})`;
+        info.title = it.path;
+        const btns = document.createElement('span');
+        btns.style.cssText = 'display:flex;gap:4px;flex-shrink:0;';
+        const useBtn = document.createElement('button');
+        useBtn.textContent = '选用';
+        useBtn.style.cssText = 'padding:2px 7px;font-size:11px;';
+        useBtn.onclick = () => { document.getElementById('imgPathInput').value = it.path; };
+        const delBtn = document.createElement('button');
+        delBtn.textContent = '删除';
+        delBtn.style.cssText = 'padding:2px 7px;font-size:11px;';
+        delBtn.onclick = async () => {
+          if (!confirm(`确定删除已下载镜像 ${it.name} 吗？`)) return;
+          const dr = await fetch('/api/downloads/delete', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ name: it.name }),
+          });
+          if (dr.ok) loadDownloads();
+        };
+        btns.appendChild(useBtn);
+        btns.appendChild(delBtn);
+        row.appendChild(info);
+        row.appendChild(btns);
+        box.appendChild(row);
+      });
+    }
+
+    document.getElementById('browseBtn').onclick = async () => {
+      const res = await fetch('/api/dialog/open-file', { method: 'POST' });
+      const data = await res.json();
+      if (res.ok && data.path) {
+        document.getElementById('imgPathInput').value = data.path;
+      } else if (!res.ok) {
+        document.getElementById('dlStatus').textContent = `ℹ️ ${data.error || '请手动输入路径'}`;
+      }
+    };
+    document.getElementById('refreshDownloadsBtn').onclick = loadDownloads;
+    document.getElementById('probeRouterBtn').onclick = async () => {
+      const ip = document.getElementById('lanIp').value.trim();
+      const el = document.getElementById('probeStatus');
+      el.textContent = `正在探测 ${ip} 的网页(80)与 SSH(22) 端口...`;
+      const res = await fetch('/api/router/probe', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ ip }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        el.textContent = `❌ ${data.error || '探测失败'}`;
+        return;
+      }
+      const webStr = data.http80 ? '✅ 网页后台(:80)在线' : '⚪ 网页(:80)未响应';
+      const sshStr = data.ssh22 ? '✅ SSH(:22)就绪（可直接复制下方一键命令导入）' : '⚪ SSH(:22)未响应';
+      el.textContent = `${data.ip} → ${webStr} · ${sshStr}`;
+    };
 
     document.getElementById('dlStartBtn').onclick = async () => {
       const url = document.getElementById('imgPathInput').value.trim();
@@ -702,6 +787,7 @@
         dryRun: !real,
         confirmRisk: document.getElementById('confirmRisk').checked,
         confirmToken: document.getElementById('confirmToken').value.trim(),
+        fullVerify: document.getElementById('fullVerify').checked,
         saveInitFile: true,
         init: getInitPayload(),
       };
@@ -724,7 +810,7 @@
       await fetch('/api/flash/cancel', { method: 'POST' });
     };
 
-    loadInfo(); loadCatalog(); loadDisks(); updatePreview(); syncFlashButton();
+    loadInfo(); loadCatalog(); loadDisks(); loadDownloads(); updatePreview(); syncFlashButton();
   </script>
 </body>
 </html>
