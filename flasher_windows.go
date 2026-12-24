@@ -65,7 +65,18 @@ func relaunchElevated() error {
 	if err != nil {
 		return err
 	}
-	args := strings.Join(os.Args[1:], " ")
+	argsList := make([]string, 0, len(os.Args))
+	hasRestartFlag := false
+	for _, a := range os.Args[1:] {
+		if a == "--elevated-restart" || a == "-elevated-restart" {
+			hasRestartFlag = true
+		}
+		argsList = append(argsList, a)
+	}
+	if !hasRestartFlag {
+		argsList = append(argsList, "--elevated-restart")
+	}
+	args := strings.Join(argsList, " ")
 	var argsPtr *uint16
 	if args != "" {
 		argsPtr, err = syscall.UTF16PtrFromString(args)

@@ -19,7 +19,7 @@ import (
 //go:embed web/*
 var webFS embed.FS
 
-const appVersion = "0.6.1"
+const appVersion = "0.6.2"
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -43,6 +43,7 @@ func openBrowser(url string) {
 func main() {
 	addr := flag.String("addr", "127.0.0.1:8787", "HTTP listen address")
 	noBrowser := flag.Bool("no-browser", false, "Do not open browser automatically")
+	elevatedRestart := flag.Bool("elevated-restart", false, "Internal flag when relaunching with admin privileges")
 	flag.Parse()
 
 	mux := http.NewServeMux()
@@ -153,7 +154,7 @@ func main() {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "已发起管理员权限重启，请在新窗口中继续操作"})
 		go func() {
-			time.Sleep(400 * time.Millisecond)
+			time.Sleep(150 * time.Millisecond)
 			os.Exit(0)
 		}()
 	})
@@ -356,15 +357,27 @@ func main() {
 	mux.Handle("/", http.FileServer(http.FS(staticFS)))
 
 	url := "http://" + *addr
-	// If already running on this address, simply reopen the browser and exit cleanly.
-	checkClient := &http.Client{Timeout: 600 * time.Millisecond}
-	if resp, err := checkClient.Get(url + "/api/info"); err == nil {
-		_ = resp.Body.Close()
-		if resp.StatusCode == http.StatusOK {
-			if !*noBrowser {
-				openBrowser(url)
+	if *elevatedRestart {
+		// Wait briefly for the previous non-admin process to release the port before binding.
+		for i := 0; i < 30; i++ {
+			c, err := net.DialTimeout("tcp", *addr, 150*time.Millisecond)
+			if err != nil {
+				break
 			}
-			return
+			_ = c.Close()
+			time.Sleep(150 * time.Millisecond)
+		}
+	} else {
+		// If already running on this address, simply reopen the browser and exit cleanly.
+		checkClient := &http.Client{Timeout: 600 * time.Millisecond}
+		if resp, err := checkClient.Get(url + "/api/info"); err == nil {
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				if !*noBrowser {
+					openBrowser(url)
+				}
+				return
+			}
 		}
 	}
 
