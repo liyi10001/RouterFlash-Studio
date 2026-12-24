@@ -190,7 +190,15 @@
 
       <div>
         <div class="card">
-          <h2><span><span class="step-tag">步骤 3</span>通电即用 · 首启初始化</span><span class="meta">uci-defaults</span></h2>
+          <h2>
+            <span><span class="step-tag">步骤 3</span>通电即用 · 首启初始化</span>
+            <span class="meta">uci-defaults</span>
+          </h2>
+          <div class="inline-row" style="margin-bottom:10px;gap:6px;flex-wrap:wrap;">
+            <span class="meta">我家实测模板：</span>
+            <button type="button" id="presetR5CBtn" style="padding:3px 9px;font-size:12px;">一楼 R5C (192.168.50.2)</button>
+            <button type="button" id="presetR2SBtn" style="padding:3px 9px;font-size:12px;">二楼 R2S (192.168.50.3)</button>
+          </div>
           <div class="row">
             <div>
               <label class="field">运行模式</label>
@@ -234,7 +242,7 @@
           </div>
           <div>
             <label class="field">DNS 服务器</label>
-            <input id="dns" value="223.5.5.5, 119.29.29.29" />
+            <input id="dns" value="192.168.50.1" />
           </div>
         </div>
           <div class="row" id="pppoeFields" style="display:none;">
@@ -263,7 +271,9 @@
             </div>
           </div>
           <div class="checks">
-            <label><input type="checkbox" id="disableIpv6" checked /> 全面关闭 IPv6（推荐默认）</label>
+            <label><input type="checkbox" id="disableIpv6" checked /> 全面关闭 IPv6（含删 ULA）</label>
+            <label><input type="checkbox" id="bridgeAllLan" checked /> 全网口盲插（并入 br-lan，删 wan/wan6）</label>
+            <label><input type="checkbox" id="perfBoost" checked /> 稳态加速（FullCone + 硬件卸载 + 数据包引导）</label>
             <label><input type="checkbox" id="installZhCn" checked /> 自动装中文界面</label>
             <label><input type="checkbox" id="enableSsh" checked /> 开启 SSH</label>
             <label><input type="checkbox" id="autoExpand" checked /> 注入安全扩容脚本（告别默认 128MB）</label>
@@ -444,6 +454,8 @@
         enableSsh: document.getElementById('enableSsh').checked,
         autoExpand: document.getElementById('autoExpand').checked,
         disableIpv6: document.getElementById('disableIpv6').checked,
+        bridgeAllLan: document.getElementById('bridgeAllLan').checked,
+        perfBoost: document.getElementById('perfBoost').checked,
         customScript: document.getElementById('customScript').value,
       };
     }
@@ -555,8 +567,35 @@
     document.getElementById('refreshDisks').onclick = loadDisks;
     document.getElementById('diskSelect').onchange = updateDiskMeta;
     document.getElementById('realWriteToggle').onchange = syncFlashButton;
-    ['mode','hostname','lanIp','rootPassword','gateway','dns','pppoeUser','pppoePass','mirror','timezone','installZhCn','enableSsh','autoExpand','disableIpv6','customScript']
+    ['mode','hostname','lanIp','rootPassword','gateway','dns','pppoeUser','pppoePass','mirror','timezone','installZhCn','enableSsh','autoExpand','disableIpv6','bridgeAllLan','perfBoost','customScript']
       .forEach(id => document.getElementById(id).addEventListener('input', updatePreview));
+
+    function applyHomePreset(fwId, lanIp, label) {
+      selectedFwId = fwId;
+      currentDistro = 'immortalwrt';
+      document.querySelectorAll('#distroTabs button').forEach(b => {
+        b.classList.toggle('active', b.dataset.distro === 'immortalwrt');
+      });
+      document.getElementById('mode').value = 'bypass_dhcp';
+      document.getElementById('hostname').value = 'ImmortalWrt';
+      document.getElementById('lanIp').value = lanIp;
+      document.getElementById('gateway').value = '192.168.50.1';
+      document.getElementById('dns').value = '192.168.50.1';
+      document.getElementById('disableIpv6').checked = true;
+      document.getElementById('bridgeAllLan').checked = true;
+      document.getElementById('perfBoost').checked = true;
+      document.getElementById('autoExpand').checked = true;
+      const found = catalogItems.find(i => i.id === fwId);
+      if (found && found.downloadUrl && found.downloadUrl.endsWith('.img.gz')) {
+        document.getElementById('imgPathInput').value = found.downloadUrl;
+        document.getElementById('expectedSha').value = found.sha256 || '';
+      }
+      renderCatalog();
+      updatePreview();
+      document.getElementById('probeStatus').textContent = `✅ 已套用「${label}」实测黄金模板（含全网口盲插、稳态加速、关 IPv6+清 ULA）`;
+    }
+    document.getElementById('presetR5CBtn').onclick = () => applyHomePreset('immortalwrt-r5c', '192.168.50.2', '一楼 R5C');
+    document.getElementById('presetR2SBtn').onclick = () => applyHomePreset('immortalwrt-r2s', '192.168.50.3', '二楼 R2S');
 
     document.getElementById('elevateBtn').onclick = async () => {
       const res = await fetch('/api/elevate', { method: 'POST' });

@@ -165,6 +165,8 @@ func TestGeneratedShellScriptsPassSyntaxCheck(t *testing.T) {
 			EnableSSH:    true,
 			AutoExpand:   true,
 			DisableIPv6:  true,
+			BridgeAllLAN: true,
+			PerfBoost:    true,
 		})
 		p := filepath.Join(dir, "init-"+m+".sh")
 		if err := os.WriteFile(p, []byte(script), 0o644); err != nil {
@@ -180,5 +182,35 @@ func TestGeneratedShellScriptsPassSyntaxCheck(t *testing.T) {
 	}
 	if out, err := exec.Command(shPath, "-n", ep).CombinedOutput(); err != nil {
 		t.Fatalf("sh -n failed for expand-storage.sh: %v\n%s", err, string(out))
+	}
+}
+
+func TestGoldenProfileBridgeAndPerfBoost(t *testing.T) {
+	script := generateInitScript(InitConfig{
+		Mode:         "bypass_dhcp",
+		Hostname:     "ImmortalWrt",
+		LanIP:        "192.168.50.2",
+		Gateway:      "192.168.50.1",
+		DNS:          "192.168.50.1",
+		DisableIPv6:  true,
+		BridgeAllLAN: true,
+		PerfBoost:    true,
+	})
+	checks := []string{
+		"uci -q delete network.wan",
+		"uci -q delete network.wan6",
+		"network.@device[$LAN_DEV_IDX].ports",
+		"network.globals.packet_steering='1'",
+		"firewall.@defaults[0].fullcone='1'",
+		"firewall.@defaults[0].fullcone6='0'",
+		"firewall.@defaults[0].flow_offloading='1'",
+		"firewall.@defaults[0].flow_offloading_hw='1'",
+		"firewall.@defaults[0].drop_invalid='0'",
+		"uci -q delete network.globals.ula_prefix",
+	}
+	for _, want := range checks {
+		if !strings.Contains(script, want) {
+			t.Errorf("expected golden profile to contain %q", want)
+		}
 	}
 }
