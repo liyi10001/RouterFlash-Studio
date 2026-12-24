@@ -20,10 +20,11 @@ type FlashRequest struct {
 	DiskPath     string     `json:"diskPath"`     // Target disk path
 	DryRun       bool       `json:"dryRun"`       // Defaults to true unless explicitly false + confirmed
 	ConfirmRisk  bool       `json:"confirmRisk"`  // Required for real write
-	ConfirmToken string     `json:"confirmToken"` // Must equal expectedConfirmToken(DiskPath)
-	FullVerify   bool       `json:"fullVerify"`   // Read back entire image for SHA-256 verification
-	SaveInitFile bool       `json:"saveInitFile"` // Save 99-routerflash-init beside the image/output dir
-	Init         InitConfig `json:"init"`
+	ConfirmToken   string     `json:"confirmToken"`   // Must equal expectedConfirmToken(DiskPath)
+	FullVerify     bool       `json:"fullVerify"`     // Read back entire image for SHA-256 verification
+	AutoExpandDisk bool       `json:"autoExpandDisk"` // Stretch rootfs partition (#2) to fill entire disk after verify
+	SaveInitFile   bool       `json:"saveInitFile"`   // Save 99-routerflash-init beside the image/output dir
+	Init           InitConfig `json:"init"`
 }
 
 // FlashStatus captures real-time progress and logs of the active or latest flashing job.
@@ -213,7 +214,7 @@ func (m *flashManager) run(ctx context.Context, req FlashRequest) {
 		s.Stage = "准备写入磁盘"
 	})
 
-	verifyOK, err := writeImageToPhysicalDisk(ctx, req.ImagePath, info, req.DiskPath, req.FullVerify, m)
+	verifyOK, err := writeImageToPhysicalDisk(ctx, req.ImagePath, info, req.DiskPath, req.FullVerify, req.AutoExpandDisk, m)
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
 			m.addLog("任务已按用户请求安全中止。")
@@ -286,6 +287,9 @@ func (m *flashManager) runDryRun(ctx context.Context, req FlashRequest, script, 
 	}
 	if req.Init.DisableIPv6 {
 		m.addLog("IPv6 检查: 已包含完整关闭规则（LAN/WAN/wan6/RA/DHCPv6/NDP/filter_aaaa）")
+	}
+	if req.AutoExpandDisk {
+		m.addLog("自动扩盘: 写卡校验后将自动把根分区拉满整张卡（留 1 MiB 安全余量，保持 PARTUUID 不变）")
 	}
 	if req.FullVerify {
 		m.addLog("校验策略: 已启用全量回读 SHA256 校验（实机写盘时生效）")

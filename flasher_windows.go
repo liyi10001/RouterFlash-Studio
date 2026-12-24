@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -179,7 +180,130 @@ func releaseVolumes(handles []syscall.Handle) {
 	}
 }
 
-func writeImageToPhysicalDisk(ctx context.Context, imagePath string, info *ImageInfo, diskPath string, fullVerify bool, m *flashManager) (bool, error) {
+func seekOffset(h syscall.Handle, off int64) error {
+	var newPos int64
+	r, _, err := procSetFilePtrEx.Call(uintptr(h), uintptr(off), uintptr(unsafe.Pointer(&newPos)), 0)
+	if r == 0 {
+		return err
+	}
+	return nil
+}
+
+func readExactOffset(h syscall.Handle, off int64, buf []byte) error {
+	if err := seekOffset(h, off); err != nil {
+		return err
+	}
+	var got int
+	for got < len(buf) {
+		var nr uint32
+		if err := syscall.ReadFile(h, buf[got:], &nr, nil); err != nil {
+			return err
+		}
+		if nr == 0 {
+			return errors.New("读取磁盘提前遇到 EOF")
+		}
+		got += int(nr)
+	}
+	return nil
+}
+
+func writeExactOffset(h syscall.Handle, off int64, data []byte) error {
+	if err := seekOffset(h, off); err != nil {
+		return err
+	}
+	return writeAllAligned(h, data)
+}
+
+func applyAutoExpandOnHandle(h syscall.Handle, info *ImageInfo, diskBytes int64, m *flashManager) error {
+	switch info.PartitionTable {
+	case "MBR":
+		mbr := make([]byte, 512)
+		if err := readExactOffset(h, 0, mbr); err != nil {
+			return err
+		}
+		newMBR, partIdx, oldSec, newSec, err := computeMBRPartition2Expansion(mbr, diskBytes)
+		if err != nil {
+			return err
+		}
+		if newMBR == nil {
+			m.addLog(fmt.Sprintf("自动扩盘跳过：#%d 分区已充分利用磁盘空间", partIdx))
+			return nil
+		}
+		if err := writeExactOffset(h, 0, newMBR); err != nil {
+			return err
+		}
+		_, _, _ = procFlushFileBuffer.Call(uintptr(h))
+		check := make([]byte, 512)
+		if err := readExactOffset(h, 0, check); err != nil {
+			return err
+		}
+		if !bytes.Equal(check, newMBR) {
+			return errors.New("MBR 扩容回读校验不一致")
+		}
+		m.addLog(fmt.Sprintf("🎉 自动扩盘成功：MBR 分区 #%d 已从 %s 拉满至 %s（PARTUUID 不变）！",
+			partIdx, formatBytes(int64(oldSec*512)), formatBytes(int64(newSec*512))))
+		if info.RootFS == "squashfs" {
+			m.addLog("SquashFS 首次通电启动时，系统将自动把扩出来的全部空间初始化为大容量 overlay！")
+		} else {
+			m.addLog("ext4 镜像首次开机后运行 resize2fs 或 /root/expand-storage.sh --apply 即可拉伸文件系统。")
+		}
+		return nil
+
+	case "GPT":
+		hdr := make([]byte, 512)
+		if err := readExactOffset(h, 512, hdr); err != nil {
+			return err
+		}
+		entryLBA := binary.LittleEndian.Uint64(hdr[72:80])
+		numEntries := binary.LittleEndian.Uint32(hdr[80:84])
+		entrySize := binary.LittleEndian.Uint32(hdr[84:88])
+		entriesLen := int(numEntries * entrySize)
+		if entriesLen <= 0 || entriesLen > 1024*1024 {
+			return errors.New("GPT 分区表大小异常，已跳过自动扩盘")
+		}
+		entries := make([]byte, entriesLen)
+		if err := readExactOffset(h, int64(entryLBA*512), entries); err != nil {
+			return err
+		}
+		newP, newB, newE, backupEntLBA, backupHdrLBA, pIdx, oldSec, newSec, err := computeGPTExpansion(hdr, entries, diskBytes)
+		if err != nil {
+			return err
+		}
+		if newP == nil {
+			m.addLog(fmt.Sprintf("自动扩盘跳过：GPT 分区 #%d 已充分利用磁盘空间", pIdx))
+			return nil
+		}
+		// Write backup first, then primary for crash safety.
+		if err := writeExactOffset(h, int64(backupEntLBA*512), newE); err != nil {
+			return err
+		}
+		if err := writeExactOffset(h, int64(backupHdrLBA*512), newB); err != nil {
+			return err
+		}
+		if err := writeExactOffset(h, int64(entryLBA*512), newE); err != nil {
+			return err
+		}
+		if err := writeExactOffset(h, 512, newP); err != nil {
+			return err
+		}
+		_, _, _ = procFlushFileBuffer.Call(uintptr(h))
+		check := make([]byte, 512)
+		if err := readExactOffset(h, 512, check); err != nil {
+			return err
+		}
+		if !bytes.Equal(check, newP) {
+			return errors.New("GPT 扩容回读校验不一致")
+		}
+		m.addLog(fmt.Sprintf("🎉 自动扩盘成功：GPT 分区 #%d 已从 %s 拉满至 %s（已重算 CRC32 并迁移备份表）！",
+			pIdx, formatBytes(int64(oldSec*512)), formatBytes(int64(newSec*512))))
+		return nil
+	default:
+		m.addLog("提示：未识别 GPT/MBR 分区表，已跳过自动扩盘。")
+		return nil
+	}
+}
+
+func writeImageToPhysicalDisk(ctx context.Context, imagePath string, info *ImageInfo, diskPath string, fullVerify, autoExpandDisk bool, m *flashManager) (bool, error) {
 	if !isAdmin() {
 		return false, errors.New("需要管理员权限才能写入物理磁盘")
 	}
@@ -342,6 +466,12 @@ func writeImageToPhysicalDisk(ctx context.Context, imagePath string, info *Image
 			return false, fmt.Errorf("全量回读校验不匹配：期望 %s，实际 %s", expectedFull[:16], actualFull[:16])
 		}
 		m.addLog(fmt.Sprintf("全量 %s 回读 SHA256 校验通过 (%s)", formatBytes(writtenTotal), actualFull[:16]))
+		if autoExpandDisk {
+			m.update(func(s *FlashStatus) { s.Stage = "自动扩满根分区中" })
+			if err := applyAutoExpandOnHandle(diskHandle, info, disk.SizeBytes, m); err != nil {
+				m.addLog("提示：自动扩盘未执行 (" + err.Error() + ")，镜像本身已校验通过，可开机后用 expand-storage.sh 扩容。")
+			}
+		}
 		return true, nil
 	}
 
@@ -375,6 +505,12 @@ func writeImageToPhysicalDisk(ctx context.Context, imagePath string, info *Image
 		return false, fmt.Errorf("回读校验不匹配：期望头部 SHA256 %s，实际 %s", expectedHead[:12], actualHead[:12])
 	}
 	m.addLog(fmt.Sprintf("头部 %s 回读 SHA256 校验通过 (%s)", formatBytes(sampleCaptured), actualHead[:12]))
+	if autoExpandDisk {
+		m.update(func(s *FlashStatus) { s.Stage = "自动扩满根分区中" })
+		if err := applyAutoExpandOnHandle(diskHandle, info, disk.SizeBytes, m); err != nil {
+			m.addLog("提示：自动扩盘未执行 (" + err.Error() + ")，镜像本身已校验通过，可开机后用 expand-storage.sh 扩容。")
+		}
+	}
 	return true, nil
 }
 

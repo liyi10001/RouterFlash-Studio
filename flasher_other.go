@@ -19,7 +19,7 @@ func relaunchElevated() error {
 	return errors.New("当前系统请使用 sudo 运行本程序以获取写盘权限")
 }
 
-func writeImageToPhysicalDisk(ctx context.Context, imagePath string, info *ImageInfo, diskPath string, fullVerify bool, m *flashManager) (bool, error) {
+func writeImageToPhysicalDisk(ctx context.Context, imagePath string, info *ImageInfo, diskPath string, fullVerify, autoExpandDisk bool, m *flashManager) (bool, error) {
 	return false, errors.New("当前版本实机裸盘写入仅已完成 Windows 驱动，Linux/macOS 实机写盘将在下一版本补齐")
 }
 

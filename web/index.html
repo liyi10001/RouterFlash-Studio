@@ -217,7 +217,10 @@
         <button class="primary big" id="startFlashBtn">先演练一遍（安全不改盘）</button>
         <button id="cancelFlashBtn" disabled>取消</button>
         <label class="small" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
-          <input type="checkbox" id="fullVerify" checked style="width:auto;" /> 全量回读校验（推荐默认开）
+          <input type="checkbox" id="fullVerify" checked style="width:auto;" /> 全量回读校验
+        </label>
+        <label class="small" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;" title="写卡校验完成后自动把第 2 分区拉满整张卡（留 1 MiB 安全余量，SquashFS 首启自动初始化满容量 overlay）">
+          <input type="checkbox" id="autoExpandDisk" checked style="width:auto;" /> 写卡后自动扩满整张卡（开机即用满）
         </label>
         <span class="small" id="flashSummary">就绪</span>
       </div>
@@ -348,7 +351,7 @@
 
     function saveState() {
       const ids = ['mode','hostname','lanIp','gateway','dns','mirror','timezone','imgPathInput','expectedSha','customScript'];
-      const chks = ['disableIpv6','bridgeAllLan','perfBoost','installZhCn','enableSsh','autoExpand','fullVerify'];
+      const chks = ['disableIpv6','bridgeAllLan','perfBoost','installZhCn','enableSsh','autoExpand','fullVerify','autoExpandDisk'];
       const s = { selectedFwId, activePreset };
       ids.forEach(id => { s[id] = document.getElementById(id).value; });
       chks.forEach(id => { s[id] = document.getElementById(id).checked; });
@@ -365,7 +368,7 @@
         ['mode','hostname','lanIp','gateway','dns','mirror','timezone','imgPathInput','expectedSha','customScript'].forEach(id => {
           if (typeof s[id] === 'string') document.getElementById(id).value = s[id];
         });
-        ['disableIpv6','bridgeAllLan','perfBoost','installZhCn','enableSsh','autoExpand','fullVerify'].forEach(id => {
+        ['disableIpv6','bridgeAllLan','perfBoost','installZhCn','enableSsh','autoExpand','fullVerify','autoExpandDisk'].forEach(id => {
           if (typeof s[id] === 'boolean') document.getElementById(id).checked = s[id];
         });
       } catch {}
@@ -425,7 +428,7 @@
         box.className = 'status-box ok';
         box.textContent = `✅ 本地镜像已就绪：${curPath.split(/[\\/]/).pop()}${lastInspect ? '（' + lastInspect.partitionTable + ' / ' + lastInspect.rootFs + ' / 解压后 ' + lastInspect.uncompressedHuman + '）' : ''}`;
         btn.textContent = '重新解析 / 校验本地镜像';
-        btn.className = 'primary big';
+        btn.className = 'big';
       } else if (localHit) {
         box.className = 'status-box ok';
         box.textContent = `✅ 检测到本地已有 ${fw.distroLabel} · ${fw.device}：${localHit.name}（${localHit.sizeHuman}），可直接点下面按钮选用！`;
@@ -971,6 +974,7 @@
           confirmRisk: document.getElementById('confirmRisk').checked,
           confirmToken: document.getElementById('confirmToken').value.trim(),
           fullVerify: document.getElementById('fullVerify').checked,
+          autoExpandDisk: document.getElementById('autoExpandDisk').checked,
           saveInitFile: true,
           init: getInitPayload(),
         }),
