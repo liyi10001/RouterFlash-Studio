@@ -64,7 +64,9 @@ func detectRemovableDisks() []DiskInfo {
 
 func detectWindowsDisks() []DiskInfo {
 	ps := `Get-Disk | Where-Object { -not $_.IsSystem -and -not $_.IsBoot -and ($_.BusType -eq 'USB' -or $_.BusType -eq 'SD') } | ForEach-Object { $letters = @(Get-Partition -DiskNumber $_.Number -ErrorAction SilentlyContinue | Where-Object { $_.DriveLetter } | ForEach-Object { [string]$_.DriveLetter }); [PSCustomObject]@{ Number=$_.Number; FriendlyName=$_.FriendlyName; Size=[int64]$_.Size; BusType=[string]$_.BusType; DriveLetters=$letters } } | ConvertTo-Json -Compress -Depth 3`
-	out, err := exec.Command("powershell", "-NoProfile", "-Command", ps).Output()
+	cmd := exec.Command("powershell", "-NoProfile", "-Command", ps)
+	hideCmdWindow(cmd)
+	out, err := cmd.Output()
 	if err != nil || len(strings.TrimSpace(string(out))) == 0 {
 		return nil
 	}

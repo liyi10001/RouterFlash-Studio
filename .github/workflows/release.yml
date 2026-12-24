@@ -27,7 +27,7 @@ jobs:
       - name: Build cross-platform binaries
         run: |
           mkdir -p dist
-          GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o dist/router-flasher-windows-amd64.exe .
+          GOOS=windows GOARCH=amd64 go build -ldflags="-s -w -H=windowsgui" -o dist/router-flasher-windows-amd64.exe .
           GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o dist/router-flasher-linux-amd64 .
           GOOS=darwin GOARCH=arm64 go build -ldflags="-s -w" -o dist/router-flasher-darwin-arm64 .
           cd dist && sha256sum * > SHA256SUMS.txt

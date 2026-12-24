@@ -45,7 +45,9 @@ func detectInjectBackend() InjectBackendInfo {
 	}
 	if runtime.GOOS == "windows" {
 		if wslPath, err := exec.LookPath("wsl"); err == nil && wslPath != "" {
-			if out, err := exec.Command(wslPath, "-e", "sh", "-c", "command -v debugfs").Output(); err == nil && strings.TrimSpace(string(out)) != "" {
+			cmd := exec.Command(wslPath, "-e", "sh", "-c", "command -v debugfs")
+			hideCmdWindow(cmd)
+			if out, err := cmd.Output(); err == nil && strings.TrimSpace(string(out)) != "" {
 				return InjectBackendInfo{
 					Available: true,
 					Backend:   "wsl",
@@ -150,7 +152,9 @@ func copyOrDecompressToRawImage(srcPath, dstRawPath string, compressed bool) err
 }
 
 func toWSLPath(winPath string) (string, error) {
-	out, err := exec.Command("wsl", "wslpath", "-a", winPath).Output()
+	cmd := exec.Command("wsl", "wslpath", "-a", winPath)
+	hideCmdWindow(cmd)
+	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("wslpath 转换失败: %w", err)
 	}
@@ -158,11 +162,15 @@ func toWSLPath(winPath string) (string, error) {
 }
 
 func runDebugFS(backend string, args ...string) ([]byte, error) {
+	var cmd *exec.Cmd
 	if backend == "wsl" {
 		cmdArgs := append([]string{"-e", "debugfs"}, args...)
-		return exec.Command("wsl", cmdArgs...).CombinedOutput()
+		cmd = exec.Command("wsl", cmdArgs...)
+	} else {
+		cmd = exec.Command("debugfs", args...)
 	}
-	return exec.Command("debugfs", args...).CombinedOutput()
+	hideCmdWindow(cmd)
+	return cmd.CombinedOutput()
 }
 
 // exportCompanionBundle writes a ready-to-use first-boot folder beside the image (or download dir).

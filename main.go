@@ -18,7 +18,7 @@ import (
 //go:embed web/*
 var webFS embed.FS
 
-const appVersion = "0.4.0"
+const appVersion = "0.4.1"
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -265,6 +265,14 @@ func main() {
 		})
 	})
 
+	mux.HandleFunc("POST /api/shutdown", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "RouterFlash Studio 服务已退出"})
+		go func() {
+			time.Sleep(250 * time.Millisecond)
+			os.Exit(0)
+		}()
+	})
+
 	staticFS, err := fs.Sub(webFS, "web")
 	if err != nil {
 		log.Fatal(err)
@@ -272,9 +280,21 @@ func main() {
 	mux.Handle("/", http.FileServer(http.FS(staticFS)))
 
 	url := "http://" + *addr
+	// If already running on this address, simply reopen the browser and exit cleanly.
+	checkClient := &http.Client{Timeout: 600 * time.Millisecond}
+	if resp, err := checkClient.Get(url + "/api/info"); err == nil {
+		_ = resp.Body.Close()
+		if resp.StatusCode == http.StatusOK {
+			if !*noBrowser {
+				openBrowser(url)
+			}
+			return
+		}
+	}
+
 	fmt.Printf("RouterFlash Studio v%s 已启动: %s\n", appVersion, url)
 	fmt.Printf("管理员权限: %v\n", isAdmin())
-	fmt.Println("按 Ctrl+C 停止服务。")
+	fmt.Println("按 Ctrl+C 或点击网页右上角「退出程序」停止服务。")
 
 	if !*noBrowser {
 		go func() {

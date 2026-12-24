@@ -6,7 +6,10 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 )
+
+func hideCmdWindow(cmd *exec.Cmd) {}
 
 func isAdmin() bool {
 	return os.Geteuid() == 0

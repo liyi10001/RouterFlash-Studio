@@ -98,6 +98,7 @@
         <span class="badge" id="envBadge">加载中...</span>
         <span class="badge warn" id="adminBadge">权限检测中...</span>
         <button id="elevateBtn" class="warn-btn" style="display:none;">以管理员身份重启</button>
+        <button id="shutdownBtn" title="彻底停止本地后台服务">退出程序</button>
       </div>
     </header>
 
@@ -487,6 +488,12 @@
         return;
       }
       document.getElementById('flashSummary').textContent = data.message || '正在以管理员权限重启...';
+    };
+
+    document.getElementById('shutdownBtn').onclick = async () => {
+      if (!confirm('确定要停止 RouterFlash Studio 后台服务吗？')) return;
+      try { await fetch('/api/shutdown', { method: 'POST' }); } catch {}
+      document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100vh;background:#0b1120;color:#94a3b8;font-family:sans-serif;font-size:15px;">RouterFlash Studio 服务已安全退出，你可以关闭此标签页。</div>';
     };
 
     document.getElementById('ejectBtn').onclick = async () => {

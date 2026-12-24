@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"strings"
 	"syscall"
 	"time"
@@ -41,6 +42,10 @@ var (
 	procSetFilePtrEx    = modKernel32.NewProc("SetFilePointerEx")
 	procFlushFileBuffer = modKernel32.NewProc("FlushFileBuffers")
 )
+
+func hideCmdWindow(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+}
 
 func isAdmin() bool {
 	r, _, _ := procIsUserAnAdmin.Call()
