@@ -209,7 +209,7 @@
           <div class="row">
             <div>
               <label class="field">LAN 管理 IP（软路由自己）</label>
-              <input id="lanIp" value="192.168.2.2" />
+              <input id="lanIp" value="192.168.50.2" />
             </div>
             <div>
               <label class="field">后台管理密码 (root)</label>
@@ -221,7 +221,7 @@
           <div>
             <label class="field">主路由（硬路由）网关 IP</label>
             <div class="inline-row">
-              <input id="gateway" value="192.168.2.1" />
+              <input id="gateway" value="192.168.50.1" />
               <button id="detectGwBtn" style="white-space:nowrap;padding:7px 9px;" title="自动读取当前电脑所连硬路由的默认网关">检测</button>
             </div>
             <div class="inline-row" style="margin-top:4px;gap:4px;flex-wrap:wrap;">
@@ -450,8 +450,8 @@
 
     function renderWiringGuide(mode, lanIp, gateway) {
       const box = document.getElementById('wiringBox');
-      const gw = gateway || '192.168.2.1';
-      const ip = lanIp || '192.168.2.2';
+      const gw = gateway || '192.168.50.1';
+      const ip = lanIp || '192.168.50.2';
       let title = '';
       let diagram = '';
       let tip = '';
