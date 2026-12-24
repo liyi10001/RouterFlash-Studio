@@ -447,12 +447,12 @@
       let tip = '';
       if (mode === 'bypass_dhcp') {
         title = '接线示意图（旁路由接管 DHCP · 不动原拨号和 Wi-Fi）：';
-        diagram = `光纤 → 光猫(桥接) → 硬路由(${gw} · 拨号/Wi-Fi不变 · 关硬路由 DHCP)\n                       ├── 手机/电脑/电视（自动向软路由拿 IP）\n                       └── 网线 → 软路由(LAN口: ${ip} · WAN口留空)`;
-        tip = `提示：先确认软路由启动正常（打开 http://${ip}），再去硬路由后台关 DHCP；下发网关与 DNS 自动指向 ${ip}。`;
+        diagram = `光纤 → 光猫(桥接 · 关IPv6) → 硬路由(${gw} · 拨号/Wi-Fi不变 · 关DHCP + 关IPv6)\n                                 ├── 手机/电脑/电视（自动向软路由拿 IPv4）\n                                 └── 网线 → 软路由(LAN口: ${ip} · WAN口留空 · 已关IPv6)`;
+        tip = `重要顺序：先确认软路由启动正常（打开 http://${ip}），再去硬路由后台「关闭 IPv6」和「关闭 DHCP」；下发网关与 DNS 自动指向 ${ip}。`;
       } else if (mode === 'bypass') {
         title = '接线示意图（旁路由关 DHCP · 手动指网关）：';
-        diagram = `光纤 → 光猫 → 主路由(${gw} · 正常开 DHCP 与 Wi-Fi)\n                 ├── 普通设备（走主路由）\n                 └── 网线 → 软路由(LAN口: ${ip} · WAN口留空)`;
-        tip = `提示：软路由已自动关 DHCP，绝不抢地址；需要走软路由的设备把网关/DNS 手动改成 ${ip}。`;
+        diagram = `光纤 → 光猫(关IPv6) → 主路由(${gw} · 正常开 DHCP 与 Wi-Fi · 关IPv6)\n                          ├── 普通设备（走主路由）\n                          └── 网线 → 软路由(LAN口: ${ip} · WAN口留空 · 已关IPv6)`;
+        tip = `提示：软路由已自动关 DHCP 和 IPv6，绝不抢地址；需要走软路由的设备把网关/DNS 手动改成 ${ip}。`;
       } else if (mode === 'main_pppoe') {
         title = '接线示意图（主路由 PPPoE 拨号）：';
         diagram = `光纤 → 光猫(桥接LAN) ──网线──→ 软路由(WAN口 · 填宽带账号)\n                                 软路由(LAN口: ${ip}) ──网线──→ 交换机 / AP路由器 / 电脑`;

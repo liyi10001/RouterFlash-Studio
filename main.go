@@ -19,7 +19,7 @@ import (
 //go:embed web/*
 var webFS embed.FS
 
-const appVersion = "0.5.0"
+const appVersion = "0.5.1"
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
