@@ -210,6 +210,8 @@ func writeImageToPhysicalDisk(ctx context.Context, imagePath string, info *Image
 		if err != nil {
 			return false, fmt.Errorf("解压 gzip 流失败: %w", err)
 		}
+		// Ignore trailing OpenWrt/ImmortalWrt fwtool metadata appended after the gzip member.
+		gz.Multistream(false)
 		defer gz.Close()
 		reader = gz
 		m.addLog("已开启边解压边写入模式（零额外临时磁盘写入）。")

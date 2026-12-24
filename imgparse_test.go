@@ -129,3 +129,34 @@ func TestInspectGPTImage(t *testing.T) {
 		t.Fatalf("unexpected GPT partition: %+v", info.Partitions)
 	}
 }
+
+func TestInspectGzipWithFwtoolTrailer(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "immortalwrt-sysupgrade.img.gz")
+	raw := buildSyntheticMBRImage("squashfs")
+
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	if _, err := gz.Write(raw); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate OpenWrt/ImmortalWrt fwtool metadata trailer appended after gzip EOF.
+	buf.WriteString(`{"metadata_version":"1.1","supported_devices":["friendlyarm,nanopi-r5c"]}` + "\nFWx0")
+
+	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	info, err := inspectImageFile(path)
+	if err != nil {
+		t.Fatalf("expected fwtool trailer to be ignored, got error: %v", err)
+	}
+	if info.UncompressedBytes != int64(len(raw)) {
+		t.Fatalf("expected uncompressed %d, got %d", len(raw), info.UncompressedBytes)
+	}
+	if info.RootFS != "squashfs" {
+		t.Fatalf("expected squashfs, got %s", info.RootFS)
+	}
+}

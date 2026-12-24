@@ -135,6 +135,8 @@ func copyOrDecompressToRawImage(srcPath, dstRawPath string, compressed bool) err
 		if err != nil {
 			return fmt.Errorf("打开 gzip 流失败: %w", err)
 		}
+		// Ignore trailing OpenWrt/ImmortalWrt fwtool metadata appended after the gzip member.
+		gz.Multistream(false)
 		defer gz.Close()
 		reader = gz
 	}

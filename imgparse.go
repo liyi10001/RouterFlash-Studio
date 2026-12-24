@@ -86,6 +86,8 @@ func inspectImageFile(path string) (*ImageInfo, error) {
 		if err != nil {
 			return nil, fmt.Errorf("无效的 gzip 镜像文件: %w", err)
 		}
+		// OpenWrt/ImmortalWrt sysupgrade .img.gz images append fwtool metadata after the gzip stream.
+		gz.Multistream(false)
 		defer gz.Close()
 
 		// Buffer first 2 MiB to parse MBR/GPT headers, then stream the rest to count exact size.
@@ -109,6 +111,7 @@ func inspectImageFile(path string) (*ImageInfo, error) {
 			if f2, err2 := os.Open(path); err2 == nil {
 				defer f2.Close()
 				if gz2, err3 := gzip.NewReader(f2); err3 == nil {
+					gz2.Multistream(false)
 					defer gz2.Close()
 					detectFilesystemsFromStream(gz2, info)
 				}
