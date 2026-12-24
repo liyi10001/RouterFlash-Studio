@@ -96,3 +96,26 @@ func TestGenerateExpandScriptCoverage(t *testing.T) {
 		}
 	}
 }
+
+func TestGenerateInitScriptBypassDHCP(t *testing.T) {
+	script := generateInitScript(InitConfig{
+		Mode:        "bypass_dhcp",
+		LanIP:       "192.168.1.2",
+		Gateway:     "192.168.1.1",
+		DNS:         "223.5.5.5, 119.29.29.29",
+		DisableIPv6: true,
+	})
+	checks := []string{
+		"uci set network.lan.gateway='192.168.1.1'",
+		"uci set dhcp.lan.ignore='0'",
+		"uci set dhcp.lan.force='1'",
+		"uci add_list dhcp.lan.dhcp_option='3,192.168.1.2'",
+		"uci add_list dhcp.lan.dhcp_option='6,192.168.1.2'",
+		"dhcp.@dnsmasq[0].filter_aaaa='1'",
+	}
+	for _, want := range checks {
+		if !strings.Contains(script, want) {
+			t.Errorf("expected bypass_dhcp script to contain %q, got:\n%s", want, script)
+		}
+	}
+}

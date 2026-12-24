@@ -184,9 +184,10 @@
             <div>
               <label class="field">运行模式</label>
               <select id="mode">
+                <option value="bypass_dhcp">旁路由 · 接管 DHCP（硬路由关 DHCP）</option>
+                <option value="bypass">旁路由 · 关 DHCP（手动指网关）</option>
                 <option value="main_dhcp">主路由 · DHCP 自动获取</option>
                 <option value="main_pppoe">主路由 · PPPoE 宽带拨号</option>
-                <option value="bypass">旁路由 · 关 DHCP + 指网关</option>
               </select>
             </div>
             <div>
@@ -197,13 +198,14 @@
           <div class="row">
             <div>
               <label class="field">LAN 管理 IP</label>
-              <input id="lanIp" value="192.168.1.1" />
+              <input id="lanIp" value="192.168.1.2" />
             </div>
             <div>
               <label class="field">后台管理密码 (root)</label>
               <input id="rootPassword" placeholder="留空则保持默认" />
             </div>
           </div>
+          <div class="info-box" id="wiringBox" style="margin:0 0 10px;border-color:rgba(59,130,246,.45);background:rgba(59,130,246,.08);"></div>
           <div class="row" id="bypassFields" style="display:none;">
             <div>
               <label class="field">主路由网关 IP</label>
@@ -422,10 +424,50 @@
       };
     }
 
+    function renderWiringGuide(mode, lanIp, gateway) {
+      const box = document.getElementById('wiringBox');
+      const gw = gateway || '192.168.1.1';
+      const ip = lanIp || '192.168.1.2';
+      let title = '';
+      let diagram = '';
+      let tip = '';
+      if (mode === 'bypass_dhcp') {
+        title = '接线示意图（旁路由接管 DHCP · 不动原拨号和 Wi-Fi）：';
+        diagram = `光纤 → 光猫(桥接) → 硬路由(${gw} · 拨号/Wi-Fi不变 · 关硬路由 DHCP)\n                       ├── 手机/电脑/电视（自动向软路由拿 IP）\n                       └── 网线 → 软路由(LAN口: ${ip} · WAN口留空)`;
+        tip = `提示：先确认软路由启动正常（打开 http://${ip}），再去硬路由后台关 DHCP；下发网关与 DNS 自动指向 ${ip}。`;
+      } else if (mode === 'bypass') {
+        title = '接线示意图（旁路由关 DHCP · 手动指网关）：';
+        diagram = `光纤 → 光猫 → 主路由(${gw} · 正常开 DHCP 与 Wi-Fi)\n                 ├── 普通设备（走主路由）\n                 └── 网线 → 软路由(LAN口: ${ip} · WAN口留空)`;
+        tip = `提示：软路由已自动关 DHCP，绝不抢地址；需要走软路由的设备把网关/DNS 手动改成 ${ip}。`;
+      } else if (mode === 'main_pppoe') {
+        title = '接线示意图（主路由 PPPoE 拨号）：';
+        diagram = `光纤 → 光猫(桥接LAN) ──网线──→ 软路由(WAN口 · 填宽带账号)\n                                 软路由(LAN口: ${ip}) ──网线──→ 交换机 / AP路由器 / 电脑`;
+        tip = '提示：NanoPi 按机壳 WAN/LAN 字样插；x86 一般第 1 口是 LAN、第 2 口是 WAN。';
+      } else {
+        title = '接线示意图（主路由 DHCP 自动获取）：';
+        diagram = `光纤 → 光猫(LAN · 光猫拨号) ──网线──→ 软路由(WAN口)\n                                       软路由(LAN口: ${ip}) ──网线──→ 交换机 / AP / 电脑`;
+        tip = '提示：若光猫也是 192.168.1.1，请把软路由 LAN IP 改成 192.168.2.1 或 192.168.10.1 避免冲突。';
+      }
+      box.textContent = '';
+      const strong = document.createElement('strong');
+      strong.textContent = title;
+      const pre = document.createElement('pre');
+      pre.style.cssText = 'margin:6px 0 4px;padding:8px;font-size:11px;color:#bfdbfe;';
+      pre.textContent = diagram;
+      const tipDiv = document.createElement('div');
+      tipDiv.style.cssText = 'font-size:11px;color:#93c5fd;';
+      tipDiv.textContent = tip;
+      box.appendChild(strong);
+      box.appendChild(pre);
+      box.appendChild(tipDiv);
+    }
+
     async function updatePreview() {
       const mode = document.getElementById('mode').value;
-      document.getElementById('bypassFields').style.display = mode === 'bypass' ? 'grid' : 'none';
+      const isBypass = mode === 'bypass' || mode === 'bypass_dhcp';
+      document.getElementById('bypassFields').style.display = isBypass ? 'grid' : 'none';
       document.getElementById('pppoeFields').style.display = mode === 'main_pppoe' ? 'grid' : 'none';
+      renderWiringGuide(mode, document.getElementById('lanIp').value.trim(), document.getElementById('gateway').value.trim());
       const res = await fetch('/api/init-script', {
         method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(getInitPayload()),
