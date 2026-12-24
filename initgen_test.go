@@ -1,6 +1,9 @@
 package main
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -58,6 +61,7 @@ func TestGenerateInitScriptDisableIPv6(t *testing.T) {
 		DisableIPv6: true,
 	})
 	checks := []string{
+		"network.globals.ula_prefix",
 		"network.lan.delegate='0'",
 		"network.lan.ipv6='0'",
 		"network.wan.ipv6='0'",
@@ -132,5 +136,49 @@ func TestGenerateInitScriptWANAutoDetectAndReload(t *testing.T) {
 	cmd := generateApplyCommand(InitConfig{LanIP: "192.168.1.2"})
 	if !strings.Contains(cmd, "StrictHostKeyChecking=no") {
 		t.Fatalf("expected host key bypass for re-flashed routers in apply command: %s", cmd)
+	}
+}
+
+func TestGeneratedShellScriptsPassSyntaxCheck(t *testing.T) {
+	shPath, err := exec.LookPath("sh")
+	if err != nil {
+		if _, statErr := os.Stat(`C:\Program Files\Git\bin\sh.exe`); statErr == nil {
+			shPath = `C:\Program Files\Git\bin\sh.exe`
+		} else {
+			t.Skip("sh not available on this host")
+		}
+	}
+	dir := t.TempDir()
+	modes := []string{"bypass_dhcp", "bypass", "main_dhcp", "main_pppoe"}
+	for _, m := range modes {
+		script := generateInitScript(InitConfig{
+			Mode:         m,
+			Hostname:     "SoftRouter",
+			LanIP:        "192.168.50.2",
+			Gateway:      "192.168.50.1",
+			DNS:          "223.5.5.5, 119.29.29.29",
+			RootPassword: "p'a$s\"w",
+			PPPoEUser:    "user'1",
+			PPPoEPass:    "pw'2",
+			Mirror:       "tsinghua",
+			InstallZhCN:  true,
+			EnableSSH:    true,
+			AutoExpand:   true,
+			DisableIPv6:  true,
+		})
+		p := filepath.Join(dir, "init-"+m+".sh")
+		if err := os.WriteFile(p, []byte(script), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command(shPath, "-n", p).CombinedOutput(); err != nil {
+			t.Fatalf("sh -n failed for mode %s: %v\n%s", m, err, string(out))
+		}
+	}
+	ep := filepath.Join(dir, "expand-storage.sh")
+	if err := os.WriteFile(ep, []byte(generateExpandScript()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(shPath, "-n", ep).CombinedOutput(); err != nil {
+		t.Fatalf("sh -n failed for expand-storage.sh: %v\n%s", err, string(out))
 	}
 }
