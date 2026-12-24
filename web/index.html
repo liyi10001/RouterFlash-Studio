@@ -139,6 +139,7 @@
 
       <div class="inline">
         <button id="oneClickPrepBtn" class="primary big">一键下载并准备镜像</button>
+        <button id="trackToggleBtn" title="默认与你家现网同代 24.10（最稳）；也可切到最新 25.12">分支：稳态 24.10</button>
         <button id="browseBtn">选择本地镜像...</button>
         <button id="syncOnlineBtn">刷新最新直链</button>
       </div>
@@ -339,6 +340,7 @@
     let latestExpandScript = '';
     let latestApplyCmd = '';
     let cmdUseFirstBootIP = true;
+    let catalogTrack = '24.10';
     let isAdminUser = false;
     let lastInspect = null;
     let dlTimer = null;
@@ -668,15 +670,22 @@
       updateDiskBox();
     }
 
+    function updateTrackBtn() {
+      document.getElementById('trackToggleBtn').textContent = catalogTrack === '24.10'
+        ? '分支：稳态 24.10（推荐）'
+        : '分支：最新 25.12（尝鲜）';
+    }
+
     async function syncOnlineCatalog(force = false) {
+      updateTrackBtn();
       const badge = document.getElementById('onlineBadge');
-      badge.textContent = '正在同步最新官方直链...';
+      badge.textContent = `正在同步 ${catalogTrack} 直链...`;
       try {
-        const res = await fetch(`/api/catalog/online${force ? '?refresh=1' : ''}`);
+        const res = await fetch(`/api/catalog/online?track=${encodeURIComponent(catalogTrack)}${force ? '&refresh=1' : ''}`);
         const data = await res.json();
         if (data.entries && data.entries.length) {
           catalogItems = data.entries;
-          badge.textContent = `已同步官方最新直链 (${data.updatedAt.slice(11)})`;
+          badge.textContent = `已同步 ${data.track} 最新直链 (${data.updatedAt.slice(11)})`;
           renderCatalog();
           renderFwSummary();
         }
@@ -765,6 +774,7 @@
       saveState();
       renderCatalog();
       renderFwSummary();
+      updateDiskBox();
       updatePreview();
     }
 
@@ -834,6 +844,12 @@
     document.getElementById('presetR5CBtn').onclick = () => applyHomePreset('r5c', 'immortalwrt-r5c', '192.168.50.2');
     document.getElementById('presetR2SBtn').onclick = () => applyHomePreset('r2s', 'immortalwrt-r2s', '192.168.50.3');
     document.getElementById('syncOnlineBtn').onclick = () => syncOnlineCatalog(true);
+    document.getElementById('trackToggleBtn').onclick = async () => {
+      catalogTrack = catalogTrack === '24.10' ? 'latest' : '24.10';
+      lastInspect = null;
+      await syncOnlineCatalog(false);
+      updateDiskBox();
+    };
 
     document.getElementById('oneClickPrepBtn').onclick = async () => {
       const fw = getSelectedFw();

@@ -214,3 +214,26 @@ func TestGoldenProfileBridgeAndPerfBoost(t *testing.T) {
 		}
 	}
 }
+
+func TestSafetyProtectionsApkAndRollback(t *testing.T) {
+	script := generateInitScript(InitConfig{
+		Mode:        "bypass_dhcp",
+		Mirror:      "tsinghua",
+		InstallZhCN: true,
+		AutoExpand:  true,
+		DisableIPv6: true,
+	})
+	checks := []string{
+		"/root/routerflash-backup",
+		"/root/restore-original.sh",
+		"distfeeds.list",
+		"apk add luci-i18n-base-zh-cn",
+		"opkg install luci-i18n-base-zh-cn",
+		"apk add parted e2fsprogs resize2fs",
+	}
+	for _, want := range checks {
+		if !strings.Contains(script, want) {
+			t.Errorf("expected safety protection %q in script", want)
+		}
+	}
+}

@@ -19,6 +19,10 @@ func TestLatestSemverFromHTML(t *testing.T) {
 	if got != "25.12.10" {
 		t.Fatalf("expected 25.12.10, got %s", got)
 	}
+	got24, err := latestSemverFromHTML(html, "24.10")
+	if err != nil || got24 != "24.10.0" {
+		t.Fatalf("expected 24.10.0 for branch filter, got %s (err=%v)", got24, err)
+	}
 }
 
 func TestParseSHA256SumsAndMatch(t *testing.T) {

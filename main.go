@@ -19,7 +19,7 @@ import (
 //go:embed web/*
 var webFS embed.FS
 
-const appVersion = "0.7.0"
+const appVersion = "0.7.1"
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -62,7 +62,8 @@ func main() {
 
 	mux.HandleFunc("GET /api/catalog/online", func(w http.ResponseWriter, r *http.Request) {
 		force := r.URL.Query().Get("refresh") == "1"
-		res := resolveOnlineCatalog(r.Context(), force)
+		track := r.URL.Query().Get("track")
+		res := resolveOnlineCatalog(r.Context(), force, track)
 		writeJSON(w, http.StatusOK, res)
 	})
 

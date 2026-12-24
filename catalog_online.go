@@ -47,12 +47,20 @@ func (a semver) greaterThan(b semver) bool {
 }
 
 // latestSemverFromHTML finds the highest stable X.Y.Z directory link in an index HTML page.
-func latestSemverFromHTML(html string) (string, error) {
+// When branchPrefix is non-empty (e.g. "24.10"), only versions matching that branch are considered.
+func latestSemverFromHTML(html string, branchPrefix ...string) (string, error) {
+	prefix := ""
+	if len(branchPrefix) > 0 {
+		prefix = strings.TrimSpace(branchPrefix[0])
+	}
 	matches := reSemverDir.FindAllStringSubmatch(html, -1)
 	var best semver
 	bestStr := ""
 	for _, m := range matches {
 		if len(m) < 2 {
+			continue
+		}
+		if prefix != "" && !strings.HasPrefix(m[1], prefix+".") {
 			continue
 		}
 		v, ok := parseSemver(m[1])
@@ -141,6 +149,7 @@ func pickLatestIStoreOSFilename(html, substr string) (string, string, error) {
 
 // OnlineCatalogResult reports refreshed firmware entries with live URLs and official SHA-256 sums.
 type OnlineCatalogResult struct {
+	Track     string          `json:"track"` // "24.10" | "latest"
 	UpdatedAt string          `json:"updatedAt"`
 	Cached    bool            `json:"cached"`
 	Entries   []FirmwareEntry `json:"entries"`
@@ -149,8 +158,10 @@ type OnlineCatalogResult struct {
 
 var onlineCache struct {
 	mu      sync.Mutex
-	expires time.Time
-	result  *OnlineCatalogResult
+	entries map[string]struct {
+		expires time.Time
+		result  OnlineCatalogResult
+	}
 }
 
 func httpFetchText(ctx context.Context, client *http.Client, url string) (string, error) {
@@ -209,13 +220,24 @@ func matchSumSuffix(sums map[string]string, suffix string) (string, string, bool
 	return keys[0], sums[keys[0]], true
 }
 
-func resolveOnlineCatalog(ctx context.Context, forceRefresh bool) OnlineCatalogResult {
+func resolveOnlineCatalog(ctx context.Context, forceRefresh bool, track string) OnlineCatalogResult {
+	track = strings.TrimSpace(track)
+	if track != "24.10" && track != "latest" {
+		track = "24.10"
+	}
+	branchPrefix := ""
+	if track == "24.10" {
+		branchPrefix = "24.10"
+	}
+
 	onlineCache.mu.Lock()
-	if !forceRefresh && onlineCache.result != nil && time.Now().Before(onlineCache.expires) {
-		res := *onlineCache.result
-		res.Cached = true
-		onlineCache.mu.Unlock()
-		return res
+	if onlineCache.entries != nil {
+		if cached, ok := onlineCache.entries[track]; !forceRefresh && ok && time.Now().Before(cached.expires) {
+			res := cached.result
+			res.Cached = true
+			onlineCache.mu.Unlock()
+			return res
+		}
 	}
 	onlineCache.mu.Unlock()
 
@@ -237,7 +259,7 @@ func resolveOnlineCatalog(ctx context.Context, forceRefresh bool) OnlineCatalogR
 			verCache[distro] = ""
 			return ""
 		}
-		v, err := latestSemverFromHTML(html)
+		v, err := latestSemverFromHTML(html, branchPrefix)
 		if err != nil {
 			warnings = append(warnings, fmt.Sprintf("%s 版本解析失败: %v", distro, err))
 			verCache[distro] = ""
@@ -336,14 +358,23 @@ func resolveOnlineCatalog(ctx context.Context, forceRefresh bool) OnlineCatalogR
 	}
 
 	res := OnlineCatalogResult{
+		Track:     track,
 		UpdatedAt: time.Now().Format("2006-01-02 15:04:05"),
 		Cached:    false,
 		Entries:   entries,
 		Warnings:  warnings,
 	}
 	onlineCache.mu.Lock()
-	onlineCache.result = &res
-	onlineCache.expires = time.Now().Add(10 * time.Minute)
+	if onlineCache.entries == nil {
+		onlineCache.entries = make(map[string]struct {
+			expires time.Time
+			result  OnlineCatalogResult
+		})
+	}
+	onlineCache.entries[track] = struct {
+		expires time.Time
+		result  OnlineCatalogResult
+	}{expires: time.Now().Add(10 * time.Minute), result: res}
 	onlineCache.mu.Unlock()
 	return res
 }
