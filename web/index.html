@@ -245,6 +245,30 @@
       </div>
     </div>
 
+    <!-- 折叠新手说明 -->
+    <details id="guideDetails" style="border-color:rgba(59,130,246,.45);background:rgba(59,130,246,.06);">
+      <summary style="color:#93c5fd;">📖 接线与零冲突上线说明（全新硬路由 + 新软路由 / 换卡随时看） ▾</summary>
+      <div style="font-size:13px;line-height:1.7;color:#e2e8f0;">
+        <div style="font-weight:700;color:#60a5fa;margin-bottom:4px;">场景 A：一套全新的硬路由 + 新软路由从零搭建（推荐零冲突顺序）</div>
+        <ol style="margin:0 0 12px 18px;padding:0;">
+          <li><strong>先配好新硬路由</strong>：接光猫正常拨号、设好 Wi-Fi、定好 LAN IP（如 <code id="gGw">192.168.50.1</code>），顺手把新硬路由的 <strong>IPv6 关掉</strong>（<strong>DHCP 先留着别急关</strong>）；</li>
+          <li><strong>新软路由单机导入配置（先不接硬路由）</strong>：新卡插进新软路由通电，网线直连 <strong>电脑 ↔ 新软路由</strong>，等 <code>http://192.168.1.1</code> 能打开后，在 <code>C:\Users\lizi1\Downloads\RouterFlash-Studio</code> 地址栏输入 <code>cmd</code> 回车，粘贴 <strong>一键导入命令</strong> 回车（新机默认无密码直接回车）——重启后它就变成 <code id="gIp">192.168.50.3</code>，先拔掉和电脑的线；</li>
+          <li><strong>去新硬路由关闭 DHCP</strong>：登录 <code id="gGw2">192.168.50.1</code> 后台关闭 <strong>DHCP 服务器</strong>（再确认 IPv6 仍是关闭）；</li>
+          <li><strong>插线合体</strong>：用一根网线连 <strong>新硬路由 LAN ↔ 新软路由任意网口</strong>（已全网口盲插！），手机/电脑重连 Wi-Fi 即可自动获得纯 IPv4 地址、网关和 DNS。</li>
+        </ol>
+        <div style="font-weight:700;color:#34d399;margin-bottom:4px;">场景 B：替换家里已有的旧卡（如楼下 R5C / 楼上 R2S）</div>
+        <ul style="margin:0 0 10px 18px;padding:0;">
+          <li>家里硬路由早已关好 DHCP 和 IPv6，<strong>不用再改硬路由</strong>；</li>
+          <li>只要确保<strong>先拔下旧卡收好</strong>，新卡单机导入完配置变成 <code id="gIp2">192.168.50.3</code> 后再插回硬路由即可，同一时刻只开一张卡，零冲突无缝替换。</li>
+        </ul>
+        <div class="status-box warn" style="margin:0;">
+          <strong>小提醒：</strong>
+          ① 务必在 <code>cmd</code> 里跑带 <code>&amp;&amp;</code> 的一键导入命令（Windows 老版 PowerShell 5.1 不识别 <code>&amp;&amp;</code>）；
+          ② 若配置后想回退，进软路由终端运行 <code>sh /root/restore-original.sh</code> 即可离线一键还原（无需联网）。
+        </div>
+      </div>
+    </details>
+
     <!-- 折叠高级设置 -->
     <details id="advancedDetails">
       <summary>高级设置与首启脚本预览（默认已按你家稳态配好，新手不用改） ▾</summary>
@@ -532,6 +556,10 @@
       renderWiringGuide(mode, document.getElementById('lanIp').value.trim(), document.getElementById('gateway').value.trim());
       updateApplyCmdDisplay();
       updateSummaryLine();
+      const gwVal = document.getElementById('gateway').value.trim() || '192.168.50.1';
+      const ipVal = document.getElementById('lanIp').value.trim() || '192.168.50.3';
+      ['gGw','gGw2'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = gwVal; });
+      ['gIp','gIp2'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = ipVal; });
       saveState();
       const res = await fetch('/api/init-script', {
         method: 'POST', headers: {'Content-Type': 'application/json'},
