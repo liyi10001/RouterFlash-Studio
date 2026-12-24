@@ -6,61 +6,85 @@
   <title>RouterFlash Studio · 软路由一键刷写与初始化</title>
   <style>
     :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --border: #334155;
+      --bg: #0b1120;
+      --card: #151f32;
+      --panel: #0d1526;
+      --border: #2a3a56;
       --text: #f8fafc;
       --muted: #94a3b8;
       --primary: #3b82f6;
       --primary-hover: #2563eb;
       --success: #10b981;
       --warn: #f59e0b;
+      --danger: #ef4444;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
       background: var(--bg); color: var(--text); line-height: 1.5;
     }
-    .wrap { max-width: 1080px; margin: 0 auto; padding: 24px 16px 48px; }
-    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 20px 16px 52px; }
+    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+    .header-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .badge { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: rgba(16,185,129,.15); color: #34d399; border: 1px solid rgba(16,185,129,.35); }
+    .badge.warn { background: rgba(245,158,11,.15); color: #fbbf24; border-color: rgba(245,158,11,.35); }
     .grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; }
-    @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
-    h1 { font-size: 20px; margin: 0; }
-    h2 { font-size: 15px; margin: 0 0 12px; display: flex; align-items: center; justify-content: space-between; }
-    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+    h1 { font-size: 21px; margin: 0; }
+    h2 { font-size: 15px; margin: 0 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .step-tag { font-size: 11px; padding: 2px 7px; border-radius: 6px; background: rgba(59,130,246,.2); color: #93c5fd; margin-right: 6px; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
     button {
-      cursor: pointer; border: 1px solid var(--border); background: #0f172a; color: var(--text);
+      cursor: pointer; border: 1px solid var(--border); background: var(--panel); color: var(--text);
       padding: 7px 12px; border-radius: 8px; font-size: 13px; transition: .15s;
     }
-    button:hover { border-color: var(--primary); }
+    button:hover:not(:disabled) { border-color: var(--primary); }
+    button:disabled { opacity: .5; cursor: not-allowed; }
     button.active, button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
-    button.primary:hover { background: var(--primary-hover); }
+    button.primary:hover:not(:disabled) { background: var(--primary-hover); }
+    button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+    button.danger:hover:not(:disabled) { background: #dc2626; }
+    button.warn-btn { background: rgba(245,158,11,.15); border-color: rgba(245,158,11,.5); color: #fbbf24; }
     input, select, textarea {
-      width: 100%; background: #0f172a; color: var(--text); border: 1px solid var(--border);
+      width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--border);
       border-radius: 8px; padding: 8px 10px; font-size: 13px;
     }
-    textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; min-height: 68px; resize: vertical; }
-    .list { display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; }
+    textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; min-height: 64px; resize: vertical; }
+    .list { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
     .item {
-      border: 1px solid var(--border); border-radius: 10px; padding: 12px; cursor: pointer;
-      background: rgba(15,23,42,.55); transition: .15s;
+      border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; cursor: pointer;
+      background: rgba(13,21,38,.7); transition: .15s;
     }
-    .item.selected { border-color: var(--primary); background: rgba(59,130,246,.12); }
-    .item-top { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 14px; }
-    .meta { color: var(--muted); font-size: 12px; margin-top: 4px; }
+    .item.selected { border-color: var(--primary); background: rgba(59,130,246,.14); }
+    .item-top { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 13px; }
+    .meta { color: var(--muted); font-size: 12px; margin-top: 3px; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+    .inline-row { display: flex; gap: 8px; align-items: center; }
     label.field { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
     .checks { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0; font-size: 13px; }
     .checks label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
     .checks input { width: auto; }
     pre {
       background: #020617; border: 1px solid var(--border); border-radius: 8px; padding: 12px;
-      font-size: 12px; overflow-x: auto; max-height: 290px; color: #cbd5e1; margin: 8px 0 0;
+      font-size: 12px; overflow-x: auto; max-height: 240px; color: #cbd5e1; margin: 8px 0 0;
     }
-    .actions { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
-    .log-box { margin-top: 12px; font-family: ui-monospace, monospace; font-size: 12px; background: #020617; border: 1px solid var(--border); border-radius: 8px; padding: 10px; color: #86efac; }
+    .info-box {
+      margin-top: 10px; padding: 10px 12px; border-radius: 8px; font-size: 12px;
+      background: var(--panel); border: 1px solid var(--border); color: #cbd5e1;
+    }
+    .info-box.danger-box { border-color: rgba(239,68,68,.55); background: rgba(239,68,68,.08); color: #fecaca; }
+    .progress-wrap { margin-top: 10px; background: #020617; border: 1px solid var(--border); border-radius: 999px; height: 14px; overflow: hidden; }
+    .progress-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #3b82f6, #10b981); transition: width .25s ease; }
+    .log-box {
+      margin-top: 10px; font-family: ui-monospace, monospace; font-size: 12px; max-height: 210px; overflow-y: auto;
+      background: #020617; border: 1px solid var(--border); border-radius: 8px; padding: 10px; color: #86efac;
+    }
+    .actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; align-items: center; }
+    .part-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12px; }
+    .part-table th, .part-table td { border-top: 1px solid var(--border); padding: 4px 6px; text-align: left; }
+    .part-table th { color: var(--muted); font-weight: 500; }
+    .cmd-box { font-family: ui-monospace, monospace; font-size: 11px; word-break: break-all; margin-top: 6px; padding: 8px; background: #020617; border: 1px solid var(--border); border-radius: 6px; color: #93c5fd; }
   </style>
 </head>
 <body>
@@ -68,117 +92,172 @@
     <header>
       <div>
         <h1>RouterFlash Studio</h1>
-        <div class="meta">软路由一键刷写与通电即用初始化工具（OpenWrt / iStoreOS / ImmortalWrt）</div>
+        <div class="meta">自研软路由一键刷写与通电即用首启工具（纯 Go 零依赖 · OpenWrt / iStoreOS / ImmortalWrt）</div>
       </div>
-      <span class="badge" id="envBadge">安全演练模式 · Windows / Linux / macOS</span>
+      <div class="header-right">
+        <span class="badge" id="envBadge">加载中...</span>
+        <span class="badge warn" id="adminBadge">权限检测中...</span>
+        <button id="elevateBtn" class="warn-btn" style="display:none;">以管理员身份重启</button>
+      </div>
     </header>
 
     <div class="grid">
-      <div class="card">
-        <h2><span>1. 选择软路由固件</span><span class="meta" id="fwCount"></span></h2>
-        <div class="tabs" id="distroTabs">
-          <button data-distro="all" class="active">全部</button>
-          <button data-distro="istoreos">iStoreOS</button>
-          <button data-distro="openwrt">OpenWrt 官方</button>
-          <button data-distro="immortalwrt">ImmortalWrt</button>
-        </div>
-        <div style="margin-bottom:10px;">
-          <input id="searchBox" placeholder="搜索型号或启动方式，例如 x86、R4S、UEFI、ext4..." />
-        </div>
-        <div class="list" id="fwList"></div>
-
-        <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);">
-          <h2 style="margin-bottom:8px;"><span>1.5 下载镜像或校验本地文件 (SHA256)</span></h2>
-          <div style="display:flex;gap:8px;margin-bottom:8px;">
-            <input id="dlUrl" placeholder="粘贴 .img / .img.gz 直链下载，或输入本地文件路径校验" />
-            <button id="dlStartBtn" style="white-space:nowrap;">直链下载</button>
-            <button id="verifyLocalBtn" style="white-space:nowrap;">校验本地</button>
+      <div>
+        <div class="card">
+          <h2>
+            <span><span class="step-tag">步骤 1</span>选择或解析软路由固件</span>
+            <div class="inline-row">
+              <button id="syncOnlineBtn" title="从 OpenWrt / ImmortalWrt / iStoreOS 官方镜像实时拉取最新直链与 SHA256">拉取最新直链</button>
+              <span class="meta" id="fwCount"></span>
+            </div>
+          </h2>
+          <div class="tabs" id="distroTabs">
+            <button data-distro="all" class="active">全部</button>
+            <button data-distro="istoreos">iStoreOS</button>
+            <button data-distro="openwrt">OpenWrt 官方</button>
+            <button data-distro="immortalwrt">ImmortalWrt</button>
           </div>
-          <input id="expectedSha" placeholder="可选：填入官方 SHA256 校验值用于自动比对" style="margin-bottom:6px;" />
-          <div id="dlStatus" class="meta"></div>
+          <div style="margin-bottom:8px;">
+            <input id="searchBox" placeholder="搜索型号或启动方式，例如 x86、R4S、UEFI、ext4..." />
+          </div>
+          <div class="list" id="fwList"></div>
+
+          <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);">
+            <label class="field">直链下载或本地镜像路径（支持 `.img` / `.img.gz`）</label>
+            <div class="inline-row" style="margin-bottom:8px;">
+              <input id="imgPathInput" placeholder="粘贴下载链接，或填入本地路径例如 C:\Users\...\istoreos.img.gz" />
+              <button id="dlStartBtn" style="white-space:nowrap;">下载</button>
+              <button id="verifyLocalBtn" style="white-space:nowrap;">SHA256</button>
+              <button id="inspectBtn" class="primary" style="white-space:nowrap;">解析镜像</button>
+            </div>
+            <input id="expectedSha" placeholder="可选：填入官方 SHA256 校验值用于自动比对" />
+            <div id="dlStatus" class="meta" style="margin-top:6px;"></div>
+            <div id="inspectBox" class="info-box" style="display:none;"></div>
+          </div>
         </div>
 
-        <h2 style="margin-top:18px;"><span>2. 目标存储介质</span><button id="refreshDisks">刷新磁盘</button></h2>
-        <select id="diskSelect"></select>
-        <div class="actions">
-          <button class="primary" id="simulateBtn">运行安全演练（校验 + 生成配置）</button>
-          <button id="downloadScriptBtn">导出 99-routerflash-init 脚本</button>
+        <div class="card">
+          <h2>
+            <span><span class="step-tag">步骤 2</span>目标存储介质</span>
+            <div class="inline-row">
+              <button id="refreshDisks">刷新磁盘</button>
+              <button id="ejectBtn">安全弹出</button>
+            </div>
+          </h2>
+          <select id="diskSelect"></select>
+          <div id="diskMeta" class="meta" style="margin-top:6px;"></div>
         </div>
-        <div id="logBox" class="log-box" style="display:none;"></div>
+
+        <div class="card">
+          <h2>
+            <span><span class="step-tag">步骤 4</span>安全写入与实时进度</span>
+            <label style="font-size:12px;font-weight:400;display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+              <input type="checkbox" id="realWriteToggle" style="width:auto;" /> 解锁实机写入模式（默认安全演练）
+            </label>
+          </h2>
+
+          <div id="realWritePanel" class="info-box danger-box" style="display:none;">
+            <div style="font-weight:600;margin-bottom:6px;">高危操作三重确认：实机写入将永久清空所选移动盘全部数据！</div>
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-bottom:8px;">
+              <input type="checkbox" id="confirmRisk" style="width:auto;" /> 我已确认盘号与容量无误，并知晓将清空该盘全部数据
+            </label>
+            <label class="field" id="confirmHint" style="color:#fecaca;">请输入确认口令：</label>
+            <input id="confirmToken" placeholder="例如：FLASH PhysicalDrive1" />
+          </div>
+
+          <div class="actions">
+            <button class="primary" id="startFlashBtn">运行安全演练（Dry-Run）</button>
+            <button id="cancelFlashBtn" disabled>取消任务</button>
+            <span class="meta" id="flashSummary">就绪</span>
+          </div>
+          <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+          <div class="meta" id="progressStats" style="margin-top:4px;"></div>
+          <div id="logBox" class="log-box" style="display:none;"></div>
+        </div>
       </div>
 
-      <div class="card">
-        <h2><span>3. 通电即用 · 首启初始化</span><span class="meta">uci-defaults</span></h2>
-        <div class="row">
-          <div>
-            <label class="field">运行模式</label>
-            <select id="mode">
-              <option value="main_dhcp">主路由 · DHCP 自动获取</option>
-              <option value="main_pppoe">主路由 · PPPoE 宽带拨号</option>
-              <option value="bypass">旁路由 · 关 DHCP + 指网关</option>
-            </select>
+      <div>
+        <div class="card">
+          <h2><span><span class="step-tag">步骤 3</span>通电即用 · 首启初始化</span><span class="meta">uci-defaults</span></h2>
+          <div class="row">
+            <div>
+              <label class="field">运行模式</label>
+              <select id="mode">
+                <option value="main_dhcp">主路由 · DHCP 自动获取</option>
+                <option value="main_pppoe">主路由 · PPPoE 宽带拨号</option>
+                <option value="bypass">旁路由 · 关 DHCP + 指网关</option>
+              </select>
+            </div>
+            <div>
+              <label class="field">主机名</label>
+              <input id="hostname" value="SoftRouter" />
+            </div>
           </div>
-          <div>
-            <label class="field">主机名</label>
-            <input id="hostname" value="SoftRouter" />
+          <div class="row">
+            <div>
+              <label class="field">LAN 管理 IP</label>
+              <input id="lanIp" value="192.168.1.1" />
+            </div>
+            <div>
+              <label class="field">后台管理密码 (root)</label>
+              <input id="rootPassword" placeholder="留空则保持默认" />
+            </div>
           </div>
-        </div>
-        <div class="row">
-          <div>
-            <label class="field">LAN 管理 IP</label>
-            <input id="lanIp" value="192.168.1.1" />
+          <div class="row" id="bypassFields" style="display:none;">
+            <div>
+              <label class="field">主路由网关 IP</label>
+              <input id="gateway" value="192.168.1.1" />
+            </div>
+            <div>
+              <label class="field">DNS 服务器</label>
+              <input id="dns" value="223.5.5.5, 119.29.29.29" />
+            </div>
           </div>
-          <div>
-            <label class="field">后台管理密码 (root)</label>
-            <input id="rootPassword" placeholder="留空则保持默认" />
+          <div class="row" id="pppoeFields" style="display:none;">
+            <div>
+              <label class="field">宽带账号 (PPPoE)</label>
+              <input id="pppoeUser" placeholder="运营商账号" />
+            </div>
+            <div>
+              <label class="field">宽带密码</label>
+              <input id="pppoePass" placeholder="运营商密码" />
+            </div>
           </div>
-        </div>
-        <div class="row" id="bypassFields" style="display:none;">
-          <div>
-            <label class="field">主路由网关 IP</label>
-            <input id="gateway" value="192.168.1.1" />
+          <div class="row">
+            <div>
+              <label class="field">软件源镜像</label>
+              <select id="mirror">
+                <option value="tsinghua">清华大学镜像源</option>
+                <option value="ustc">中科大镜像源</option>
+                <option value="aliyun">阿里云镜像源</option>
+                <option value="official">OpenWrt 官方源</option>
+              </select>
+            </div>
+            <div>
+              <label class="field">时区</label>
+              <input id="timezone" value="Asia/Shanghai" />
+            </div>
           </div>
-          <div>
-            <label class="field">DNS 服务器</label>
-            <input id="dns" value="223.5.5.5, 119.29.29.29" />
+          <div class="checks">
+            <label><input type="checkbox" id="disableIpv6" checked /> 全面关闭 IPv6（推荐默认）</label>
+            <label><input type="checkbox" id="installZhCn" checked /> 自动装中文界面</label>
+            <label><input type="checkbox" id="enableSsh" checked /> 开启 SSH</label>
+            <label><input type="checkbox" id="autoExpand" checked /> 扩容检测</label>
           </div>
-        </div>
-        <div class="row" id="pppoeFields" style="display:none;">
-          <div>
-            <label class="field">宽带账号 (PPPoE)</label>
-            <input id="pppoeUser" placeholder="运营商账号" />
-          </div>
-          <div>
-            <label class="field">宽带密码</label>
-            <input id="pppoePass" placeholder="运营商密码" />
-          </div>
-        </div>
-        <div class="row">
-          <div>
-            <label class="field">软件源镜像</label>
-            <select id="mirror">
-              <option value="tsinghua">清华大学镜像源</option>
-              <option value="ustc">中科大镜像源</option>
-              <option value="aliyun">阿里云镜像源</option>
-              <option value="official">OpenWrt 官方源</option>
-            </select>
-          </div>
-          <div>
-            <label class="field">时区</label>
-            <input id="timezone" value="Asia/Shanghai" />
-          </div>
-        </div>
-        <div class="checks">
-          <label><input type="checkbox" id="installZhCn" checked /> 自动装中文界面</label>
-          <label><input type="checkbox" id="enableSsh" checked /> 开启 SSH</label>
-          <label><input type="checkbox" id="autoExpand" checked /> 扩容检测</label>
-          <label><input type="checkbox" id="disableIpv6" /> 关闭 IPv6</label>
-        </div>
-        <label class="field">自定义首启命令（可选）</label>
-        <textarea id="customScript" placeholder="# 例如：自定义防火墙或插件初始化命令"></textarea>
+          <label class="field">自定义首启命令（可选）</label>
+          <textarea id="customScript" placeholder="# 例如：自定义防火墙或插件初始化命令"></textarea>
 
-        <h2 style="margin-top:14px;"><span>实时预览：/etc/uci-defaults/99-routerflash-init</span></h2>
-        <pre id="scriptPreview">加载中...</pre>
+          <div class="actions">
+            <button id="injectBtn" class="primary">离线注入镜像 / 生成便携首启包</button>
+            <button id="downloadScriptBtn">导出 99-routerflash-init</button>
+            <button id="copyCmdBtn">复制一键应用命令</button>
+          </div>
+          <div id="injectStatus" class="meta" style="margin-top:6px;"></div>
+          <div class="cmd-box" id="applyCmdBox"></div>
+
+          <h2 style="margin-top:14px;"><span>实时预览：/etc/uci-defaults/99-routerflash-init</span></h2>
+          <pre id="scriptPreview">加载中...</pre>
+        </div>
       </div>
     </div>
   </div>
@@ -187,37 +266,130 @@
     let currentDistro = 'all';
     let selectedFwId = '';
     let latestScript = '';
+    let latestApplyCmd = '';
+    let currentDisks = [];
+    let catalogItems = [];
+    let onlineLoaded = false;
+    let isAdminUser = false;
+    let dlTimer = null;
+    let flashTimer = null;
+
+    function expectedTokenFor(diskPath) {
+      const idx = Math.max(diskPath.lastIndexOf('\\'), diskPath.lastIndexOf('/'));
+      const base = idx >= 0 ? diskPath.slice(idx + 1) : diskPath;
+      return 'FLASH ' + base;
+    }
 
     async function loadInfo() {
       const res = await fetch('/api/info');
       const info = await res.json();
-      document.getElementById('envBadge').textContent = `v${info.version} · ${info.os}/${info.arch} · 安全演练模式`;
+      isAdminUser = !!info.isAdmin;
+      document.getElementById('envBadge').textContent = `v${info.version} · ${info.os}/${info.arch}`;
+      const ab = document.getElementById('adminBadge');
+      const eb = document.getElementById('elevateBtn');
+      if (isAdminUser) {
+        ab.textContent = '管理员权限已就绪';
+        ab.classList.remove('warn');
+        eb.style.display = 'none';
+      } else {
+        ab.textContent = '普通权限（可演练/解析）';
+        ab.classList.add('warn');
+        eb.style.display = 'inline-block';
+      }
+      if (info.injectBackend) {
+        const ib = info.injectBackend;
+        document.getElementById('injectStatus').textContent = ib.available
+          ? `✅ 离线注入后端就绪：${ib.detail}`
+          : `ℹ️ ${ib.detail}（支持自动生成便携首启包）`;
+      }
     }
 
-    async function loadCatalog() {
-      const q = document.getElementById('searchBox').value.trim();
-      const res = await fetch(`/api/catalog?distro=${encodeURIComponent(currentDistro)}&q=${encodeURIComponent(q)}`);
-      const items = await res.json();
-      document.getElementById('fwCount').textContent = `${items.length} 个镜像`;
+    function renderCatalog() {
+      const q = document.getElementById('searchBox').value.trim().toLowerCase();
+      const items = catalogItems.filter(item => {
+        if (currentDistro !== 'all' && item.distro !== currentDistro) return false;
+        if (q) {
+          const hay = `${item.device} ${item.distroLabel} ${item.filename} ${item.bootMode} ${item.filesystem} ${item.version}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      document.getElementById('fwCount').textContent = `${items.length} 个预设${onlineLoaded ? ' · 已同步在线直链' : ''}`;
       const list = document.getElementById('fwList');
       list.innerHTML = '';
       if (!items.some(i => i.id === selectedFwId) && items.length) selectedFwId = items[0].id;
       items.forEach(item => {
         const el = document.createElement('div');
         el.className = 'item' + (item.id === selectedFwId ? ' selected' : '');
+        const shaTag = item.sha256 ? ' · 含官方 SHA256' : '';
         el.innerHTML = `<div class="item-top"><span>${item.distroLabel} · ${item.device}</span><span>${item.sizeHint}</span></div>
-          <div class="meta">${item.bootMode} · ${item.filesystem} · ${item.version}</div>
+          <div class="meta">${item.bootMode} · ${item.filesystem} · ${item.version}${shaTag}</div>
           <div class="meta">${item.notes}</div>`;
-        el.onclick = () => { selectedFwId = item.id; loadCatalog(); };
+        el.onclick = () => {
+          selectedFwId = item.id;
+          if (item.downloadUrl && item.downloadUrl.endsWith('.img.gz')) {
+            document.getElementById('imgPathInput').value = item.downloadUrl;
+            document.getElementById('expectedSha').value = item.sha256 || '';
+          }
+          renderCatalog();
+        };
         list.appendChild(el);
       });
     }
 
+    async function loadCatalog() {
+      const res = await fetch('/api/catalog');
+      catalogItems = await res.json();
+      renderCatalog();
+    }
+
+    async function syncOnlineCatalog() {
+      const btn = document.getElementById('syncOnlineBtn');
+      btn.disabled = true;
+      btn.textContent = '拉取中...';
+      document.getElementById('dlStatus').textContent = '正在从 OpenWrt / ImmortalWrt / iStoreOS 官方镜像拉取最新直链与 SHA256...';
+      try {
+        const res = await fetch('/api/catalog/online?refresh=1');
+        const data = await res.json();
+        if (data.entries && data.entries.length) {
+          catalogItems = data.entries;
+          onlineLoaded = true;
+          renderCatalog();
+          const sel = catalogItems.find(i => i.id === selectedFwId);
+          if (sel && sel.downloadUrl && sel.downloadUrl.endsWith('.img.gz')) {
+            document.getElementById('imgPathInput').value = sel.downloadUrl;
+            document.getElementById('expectedSha').value = sel.sha256 || '';
+          }
+        }
+        const warnTxt = (data.warnings && data.warnings.length) ? `（部分提示：${data.warnings.join('；')}）` : '';
+        document.getElementById('dlStatus').textContent = `✅ 已同步最新官方直链 (${data.updatedAt}) ${warnTxt}`;
+      } catch (e) {
+        document.getElementById('dlStatus').textContent = `❌ 在线目录拉取失败：${e}`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '拉取最新直链';
+      }
+    }
+
+    function updateDiskMeta() {
+      const sel = document.getElementById('diskSelect');
+      const d = currentDisks.find(x => x.path === sel.value);
+      const meta = document.getElementById('diskMeta');
+      const hint = document.getElementById('confirmHint');
+      if (!d) { meta.textContent = ''; return; }
+      const letters = (d.driveLetters && d.driveLetters.length) ? ` · 当前盘符: ${d.driveLetters.join(', ')}:` : '';
+      meta.textContent = `路径: ${d.path} · 容量: ${d.sizeHuman} · 总线: ${d.busType}${letters}（已自动过滤系统盘与启动盘）`;
+      const tok = expectedTokenFor(d.path);
+      hint.textContent = `请输入确认口令：${tok}`;
+      document.getElementById('confirmToken').placeholder = tok;
+    }
+
     async function loadDisks() {
       const res = await fetch('/api/disks');
-      const disks = await res.json();
+      currentDisks = await res.json();
       const sel = document.getElementById('diskSelect');
-      sel.innerHTML = disks.map(d => `<option value="${d.path}">${d.name} (${d.sizeHuman}) [${d.busType}]</option>`).join('');
+      sel.innerHTML = currentDisks.map(d => `<option value="${d.path}">${d.name} (${d.sizeHuman}) [${d.busType}]</option>`).join('');
+      updateDiskMeta();
     }
 
     function getInitPayload() {
@@ -251,7 +423,22 @@
       });
       const data = await res.json();
       latestScript = data.script || '';
+      latestApplyCmd = data.applyCommand || '';
       document.getElementById('scriptPreview').textContent = latestScript;
+      document.getElementById('applyCmdBox').textContent = '写盘首启后一键导入：' + latestApplyCmd;
+    }
+
+    function syncFlashButton() {
+      const real = document.getElementById('realWriteToggle').checked;
+      document.getElementById('realWritePanel').style.display = real ? 'block' : 'none';
+      const btn = document.getElementById('startFlashBtn');
+      if (real) {
+        btn.textContent = '开始实机写入物理磁盘';
+        btn.className = 'danger';
+      } else {
+        btn.textContent = '运行安全演练（Dry-Run）';
+        btn.className = 'primary';
+      }
     }
 
     document.querySelectorAll('#distroTabs button').forEach(btn => {
@@ -259,13 +446,61 @@
         document.querySelectorAll('#distroTabs button').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         currentDistro = btn.dataset.distro;
-        loadCatalog();
+        renderCatalog();
       };
     });
-    document.getElementById('searchBox').oninput = loadCatalog;
+    document.getElementById('searchBox').oninput = renderCatalog;
+    document.getElementById('syncOnlineBtn').onclick = syncOnlineCatalog;
+    document.getElementById('injectBtn').onclick = async () => {
+      const path = document.getElementById('imgPathInput').value.trim();
+      const el = document.getElementById('injectStatus');
+      if (!path || path.startsWith('http://') || path.startsWith('https://')) {
+        el.textContent = '⚠️ 请先下载固件或在输入框填入本地 .img / .img.gz 文件路径';
+        return;
+      }
+      el.textContent = '正在分析分区并执行离线注入 / 生成便携首启包...';
+      const res = await fetch('/api/image/inject', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ imagePath: path, init: getInitPayload() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        el.textContent = `❌ ${data.error || '注入失败'}`;
+        return;
+      }
+      el.textContent = `✅ ${data.message}`;
+      if (data.outputImage) {
+        document.getElementById('imgPathInput').value = data.outputImage;
+      }
+    };
     document.getElementById('refreshDisks').onclick = loadDisks;
+    document.getElementById('diskSelect').onchange = updateDiskMeta;
+    document.getElementById('realWriteToggle').onchange = syncFlashButton;
     ['mode','hostname','lanIp','rootPassword','gateway','dns','pppoeUser','pppoePass','mirror','timezone','installZhCn','enableSsh','autoExpand','disableIpv6','customScript']
       .forEach(id => document.getElementById(id).addEventListener('input', updatePreview));
+
+    document.getElementById('elevateBtn').onclick = async () => {
+      const res = await fetch('/api/elevate', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || '提权启动失败');
+        return;
+      }
+      document.getElementById('flashSummary').textContent = data.message || '正在以管理员权限重启...';
+    };
+
+    document.getElementById('ejectBtn').onclick = async () => {
+      const diskPath = document.getElementById('diskSelect').value;
+      const res = await fetch('/api/disk/eject', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ diskPath }),
+      });
+      const data = await res.json();
+      const box = document.getElementById('logBox');
+      box.style.display = 'block';
+      box.innerHTML += `<div>${res.ok ? '✅ ' + data.message : '❌ ' + data.error}</div>`;
+      loadDisks();
+    };
 
     document.getElementById('downloadScriptBtn').onclick = () => {
       const blob = new Blob([latestScript], {type: 'text/x-shellscript;charset=utf-8'});
@@ -276,23 +511,16 @@
       URL.revokeObjectURL(a.href);
     };
 
-    document.getElementById('simulateBtn').onclick = async () => {
-      const res = await fetch('/api/flash/simulate', {
-        method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          firmwareId: selectedFwId,
-          diskPath: document.getElementById('diskSelect').value,
-          dryRun: true,
-          init: getInitPayload(),
-        }),
-      });
-      const data = await res.json();
-      const box = document.getElementById('logBox');
-      box.style.display = 'block';
-      box.innerHTML = (data.logs || [data.error]).map(l => `<div>${l}</div>`).join('');
+    document.getElementById('copyCmdBtn').onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(latestApplyCmd);
+        document.getElementById('copyCmdBtn').textContent = '已复制 ✓';
+        setTimeout(() => document.getElementById('copyCmdBtn').textContent = '复制一键应用命令', 1500);
+      } catch {
+        alert(latestApplyCmd);
+      }
     };
 
-    let dlTimer = null;
     async function pollDownload() {
       const res = await fetch('/api/download/status');
       const st = await res.json();
@@ -301,14 +529,15 @@
         el.textContent = `下载中 ${st.percent || 0}% (${(st.downloaded/1048576).toFixed(1)} MB)...`;
         dlTimer = setTimeout(pollDownload, 500);
       } else if (st.state === 'done') {
-        el.textContent = `✅ 下载并校验完成：${st.destPath} | SHA256: ${st.sha256}`;
+        el.textContent = `✅ 下载完成：${st.destPath} | SHA256: ${st.sha256}`;
+        document.getElementById('imgPathInput').value = st.destPath;
       } else if (st.state === 'error') {
         el.textContent = `❌ ${st.error}`;
       }
     }
 
     document.getElementById('dlStartBtn').onclick = async () => {
-      const url = document.getElementById('dlUrl').value.trim();
+      const url = document.getElementById('imgPathInput').value.trim();
       const sha256 = document.getElementById('expectedSha').value.trim();
       const res = await fetch('/api/download', {
         method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -324,7 +553,7 @@
     };
 
     document.getElementById('verifyLocalBtn').onclick = async () => {
-      const path = document.getElementById('dlUrl').value.trim();
+      const path = document.getElementById('imgPathInput').value.trim();
       const expected = document.getElementById('expectedSha').value.trim();
       const el = document.getElementById('dlStatus');
       el.textContent = '正在计算 SHA256...';
@@ -341,7 +570,94 @@
       el.textContent = `${badge} (${data.sizeHuman}) | SHA256: ${data.sha256}`;
     };
 
-    loadInfo(); loadCatalog(); loadDisks(); updatePreview();
+    document.getElementById('inspectBtn').onclick = async () => {
+      const path = document.getElementById('imgPathInput').value.trim();
+      const box = document.getElementById('inspectBox');
+      box.style.display = 'block';
+      box.textContent = '正在解析镜像分区表与文件系统签名...';
+      const res = await fetch('/api/image/inspect', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ path }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        box.innerHTML = `❌ ${data.error || '解析失败'}`;
+        return;
+      }
+      const rows = (data.partitions || []).map(p =>
+        `<tr><td>#${p.index}</td><td>${p.typeDesc}${p.name ? ' ('+p.name+')' : ''}</td><td>${p.filesystem}</td><td>${p.sizeHuman}</td></tr>`
+      ).join('');
+      box.innerHTML = `<div><strong>分区表：</strong>${data.partitionTable} · <strong>引导：</strong>${data.bootMode} · <strong>根分区：</strong>${data.rootFs}</div>
+        <div><strong>文件大小：</strong>${data.fileSizeHuman}${data.compressed ? ' (gzip 压缩) → 解压后 ' + data.uncompressedHuman : ''}</div>
+        <div style="margin-top:4px;color:#fbbf24;">${data.directInjectAdvice}</div>
+        ${rows ? `<table class="part-table"><thead><tr><th>分区</th><th>类型</th><th>文件系统</th><th>大小</th></tr></thead><tbody>${rows}</tbody></table>` : ''}`;
+    };
+
+    async function pollFlash() {
+      const res = await fetch('/api/flash/status');
+      const st = await res.json();
+      document.getElementById('progressBar').style.width = `${st.percent || 0}%`;
+      document.getElementById('flashSummary').textContent = st.stage || st.state;
+      const stats = [];
+      if (st.totalBytes > 0) {
+        stats.push(`${(st.writtenBytes/1048576).toFixed(1)} / ${(st.totalBytes/1048576).toFixed(1)} MB (${st.percent || 0}%)`);
+      }
+      if (st.speedMbps > 0) stats.push(`速度 ${st.speedMbps.toFixed(1)} MB/s`);
+      if (st.etaSec > 0) stats.push(`预计剩余 ${st.etaSec}s`);
+      document.getElementById('progressStats').textContent = stats.join(' · ');
+
+      const box = document.getElementById('logBox');
+      if (st.logs && st.logs.length) {
+        box.style.display = 'block';
+        box.textContent = '';
+        st.logs.forEach(l => {
+          const line = document.createElement('div');
+          line.textContent = l;
+          box.appendChild(line);
+        });
+        box.scrollTop = box.scrollHeight;
+      }
+
+      const active = st.state === 'running' || st.state === 'verifying';
+      document.getElementById('cancelFlashBtn').disabled = !active;
+      document.getElementById('startFlashBtn').disabled = active;
+      if (active) {
+        flashTimer = setTimeout(pollFlash, 400);
+      }
+    }
+
+    document.getElementById('startFlashBtn').onclick = async () => {
+      const real = document.getElementById('realWriteToggle').checked;
+      const payload = {
+        firmwareId: selectedFwId,
+        imagePath: document.getElementById('imgPathInput').value.trim(),
+        diskPath: document.getElementById('diskSelect').value,
+        dryRun: !real,
+        confirmRisk: document.getElementById('confirmRisk').checked,
+        confirmToken: document.getElementById('confirmToken').value.trim(),
+        saveInitFile: true,
+        init: getInitPayload(),
+      };
+      const res = await fetch('/api/flash/start', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const box = document.getElementById('logBox');
+        box.style.display = 'block';
+        box.innerHTML = `<div>❌ ${data.error || '无法启动任务'}</div>`;
+        return;
+      }
+      if (flashTimer) clearTimeout(flashTimer);
+      pollFlash();
+    };
+
+    document.getElementById('cancelFlashBtn').onclick = async () => {
+      await fetch('/api/flash/cancel', { method: 'POST' });
+    };
+
+    loadInfo(); loadCatalog(); loadDisks(); updatePreview(); syncFlashButton();
   </script>
 </body>
 </html>

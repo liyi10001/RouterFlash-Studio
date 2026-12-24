@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"os"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -17,7 +18,7 @@ import (
 //go:embed web/*
 var webFS embed.FS
 
-const appVersion = "0.2.0"
+const appVersion = "0.4.0"
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -47,12 +48,41 @@ func main() {
 
 	mux.HandleFunc("GET /api/info", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
-			"name":    "RouterFlash Studio",
-			"version": appVersion,
-			"os":      runtime.GOOS,
-			"arch":    runtime.GOARCH,
-			"safe":    true,
+			"name":          "RouterFlash Studio",
+			"version":       appVersion,
+			"os":            runtime.GOOS,
+			"arch":          runtime.GOARCH,
+			"isAdmin":       isAdmin(),
+			"injectBackend": detectInjectBackend(),
+			"safe":          true,
 		})
+	})
+
+	mux.HandleFunc("GET /api/catalog/online", func(w http.ResponseWriter, r *http.Request) {
+		force := r.URL.Query().Get("refresh") == "1"
+		res := resolveOnlineCatalog(r.Context(), force)
+		writeJSON(w, http.StatusOK, res)
+	})
+
+	mux.HandleFunc("GET /api/inject/status", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, detectInjectBackend())
+	})
+
+	mux.HandleFunc("POST /api/image/inject", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			ImagePath string     `json:"imagePath"`
+			Init      InitConfig `json:"init"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.ImagePath) == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请先提供有效的本地 .img 或 .img.gz 路径"})
+			return
+		}
+		res, err := injectInitIntoImage(req.ImagePath, req.Init)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
 	})
 
 	mux.HandleFunc("GET /api/catalog", func(w http.ResponseWriter, r *http.Request) {
@@ -79,6 +109,41 @@ func main() {
 		writeJSON(w, http.StatusOK, detectRemovableDisks())
 	})
 
+	mux.HandleFunc("POST /api/disk/eject", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			DiskPath string `json:"diskPath"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.DiskPath) == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请指定目标磁盘路径"})
+			return
+		}
+		if strings.HasPrefix(req.DiskPath, "DRYRUN://") {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "演示模式虚拟盘已模拟安全弹出"})
+			return
+		}
+		if err := ejectPhysicalDisk(req.DiskPath); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("安全弹出失败: %v", err)})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "已发送安全弹出指令，可以拔出存储介质"})
+	})
+
+	mux.HandleFunc("POST /api/elevate", func(w http.ResponseWriter, r *http.Request) {
+		if isAdmin() {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "alreadyAdmin": true})
+			return
+		}
+		if err := relaunchElevated(); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "已发起管理员权限重启，请在新窗口中继续操作"})
+		go func() {
+			time.Sleep(400 * time.Millisecond)
+			os.Exit(0)
+		}()
+	})
+
 	mux.HandleFunc("POST /api/init-script", func(w http.ResponseWriter, r *http.Request) {
 		var cfg InitConfig
 		if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
@@ -87,9 +152,10 @@ func main() {
 		}
 		script := generateInitScript(cfg)
 		writeJSON(w, http.StatusOK, map[string]any{
-			"filename": "99-routerflash-init",
-			"target":   "/etc/uci-defaults/99-routerflash-init",
-			"script":   script,
+			"filename":     "99-routerflash-init",
+			"target":       "/etc/uci-defaults/99-routerflash-init",
+			"script":       script,
+			"applyCommand": generateApplyCommand(cfg),
 		})
 	})
 
@@ -138,39 +204,58 @@ func main() {
 		})
 	})
 
-	mux.HandleFunc("POST /api/flash/simulate", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /api/image/inspect", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
-			FirmwareID string     `json:"firmwareId"`
-			DiskPath   string     `json:"diskPath"`
-			DryRun     bool       `json:"dryRun"`
-			Init       InitConfig `json:"init"`
+			Path string `json:"path"`
 		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Path) == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请提供有效的本地 .img 或 .img.gz 路径"})
+			return
+		}
+		info, err := inspectImageFile(req.Path)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, info)
+	})
+
+	mux.HandleFunc("POST /api/flash/start", func(w http.ResponseWriter, r *http.Request) {
+		var req FlashRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "无效的刷写请求"})
 			return
 		}
-
-		var selected *FirmwareEntry
-		for _, item := range defaultCatalog() {
-			if item.ID == req.FirmwareID {
-				copyItem := item
-				selected = &copyItem
-				break
-			}
-		}
-		if selected == nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "未找到所选固件"})
+		if err := flManager.start(req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
+		writeJSON(w, http.StatusAccepted, flManager.getStatus())
+	})
 
+	mux.HandleFunc("GET /api/flash/status", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, flManager.getStatus())
+	})
+
+	mux.HandleFunc("POST /api/flash/cancel", func(w http.ResponseWriter, r *http.Request) {
+		ok := flManager.cancelJob()
+		writeJSON(w, http.StatusOK, map[string]any{"cancelled": ok})
+	})
+
+	// Keep legacy endpoint for backward compatibility.
+	mux.HandleFunc("POST /api/flash/simulate", func(w http.ResponseWriter, r *http.Request) {
+		var req FlashRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "无效的刷写请求"})
+			return
+		}
+		req.DryRun = true
 		script := generateInitScript(req.Init)
 		now := time.Now().Format("15:04:05")
 		logs := []string{
-			fmt.Sprintf("[%s] 已选择固件: %s (%s / %s / %s)", now, selected.Filename, selected.DistroLabel, selected.BootMode, selected.Filesystem),
 			fmt.Sprintf("[%s] 目标介质检查: %s (已过滤系统盘)", now, req.DiskPath),
 			fmt.Sprintf("[%s] 首启初始化脚本生成完毕: %d 字节 -> /etc/uci-defaults/99-routerflash-init", now, len(script)),
 			fmt.Sprintf("[%s] 安全演练模式 (Dry-Run): 未对物理磁盘执行任何擦写", now),
-			fmt.Sprintf("[%s] 流程校验通过！实机写盘时请使用管理员权限执行并核对磁盘容量。", now),
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ok":     true,
@@ -188,6 +273,7 @@ func main() {
 
 	url := "http://" + *addr
 	fmt.Printf("RouterFlash Studio v%s 已启动: %s\n", appVersion, url)
+	fmt.Printf("管理员权限: %v\n", isAdmin())
 	fmt.Println("按 Ctrl+C 停止服务。")
 
 	if !*noBrowser {

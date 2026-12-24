@@ -10,13 +10,16 @@ import (
 
 // DiskInfo represents a removable target drive candidate.
 type DiskInfo struct {
-	Path      string `json:"path"`      // e.g. \\.\PhysicalDrive1 or /dev/sdb
-	Name      string `json:"name"`      // Human-friendly model name
-	SizeBytes int64  `json:"sizeBytes"` // Raw size in bytes
-	SizeHuman string `json:"sizeHuman"` // Formatted size
-	BusType   string `json:"busType"`   // USB / SD / Simulated
-	Removable bool   `json:"removable"`
-	IsSystem  bool   `json:"isSystem"`
+	Number       int      `json:"number"`       // Windows PhysicalDrive number (-1 on non-Windows)
+	Path         string   `json:"path"`         // e.g. \\.\PhysicalDrive1 or /dev/sdb
+	Name         string   `json:"name"`         // Human-friendly model name
+	SizeBytes    int64    `json:"sizeBytes"`    // Raw size in bytes
+	SizeHuman    string   `json:"sizeHuman"`    // Formatted size
+	BusType      string   `json:"busType"`      // USB / SD / Simulated
+	DriveLetters []string `json:"driveLetters"` // Mounted letters on Windows (e.g. ["E","F"])
+	Removable    bool     `json:"removable"`
+	IsSystem     bool     `json:"isSystem"`
+	Simulated    bool     `json:"simulated"`
 }
 
 func formatBytes(b int64) string {
@@ -44,30 +47,34 @@ func detectRemovableDisks() []DiskInfo {
 	// Never crash or show empty confusing UI when testing without a USB stick plugged in.
 	if len(disks) == 0 {
 		disks = append(disks, DiskInfo{
-			Path:      "DRYRUN://usb-demo-disk",
-			Name:      "演示模式 · 虚拟 U 盘（未检测到实体可移动盘）",
-			SizeBytes: 32 * 1024 * 1024 * 1024,
-			SizeHuman: "32.0 GiB",
-			BusType:   "Simulated",
-			Removable: true,
-			IsSystem:  false,
+			Number:       -1,
+			Path:         "DRYRUN://usb-demo-disk",
+			Name:         "演示模式 · 虚拟 U 盘（未检测到实体可移动盘）",
+			SizeBytes:    32 * 1024 * 1024 * 1024,
+			SizeHuman:    "32.0 GiB",
+			BusType:      "Simulated",
+			DriveLetters: []string{},
+			Removable:    true,
+			IsSystem:     false,
+			Simulated:    true,
 		})
 	}
 	return disks
 }
 
 func detectWindowsDisks() []DiskInfo {
-	ps := `Get-Disk | Where-Object { -not $_.IsSystem -and -not $_.IsBoot -and ($_.BusType -eq 'USB' -or $_.BusType -eq 'SD') } | Select-Object Number,FriendlyName,Size,BusType | ConvertTo-Json -Compress`
+	ps := `Get-Disk | Where-Object { -not $_.IsSystem -and -not $_.IsBoot -and ($_.BusType -eq 'USB' -or $_.BusType -eq 'SD') } | ForEach-Object { $letters = @(Get-Partition -DiskNumber $_.Number -ErrorAction SilentlyContinue | Where-Object { $_.DriveLetter } | ForEach-Object { [string]$_.DriveLetter }); [PSCustomObject]@{ Number=$_.Number; FriendlyName=$_.FriendlyName; Size=[int64]$_.Size; BusType=[string]$_.BusType; DriveLetters=$letters } } | ConvertTo-Json -Compress -Depth 3`
 	out, err := exec.Command("powershell", "-NoProfile", "-Command", ps).Output()
 	if err != nil || len(strings.TrimSpace(string(out))) == 0 {
 		return nil
 	}
 
 	type winDisk struct {
-		Number       int    `json:"Number"`
-		FriendlyName string `json:"FriendlyName"`
-		Size         int64  `json:"Size"`
-		BusType      string `json:"BusType"`
+		Number       int      `json:"Number"`
+		FriendlyName string   `json:"FriendlyName"`
+		Size         int64    `json:"Size"`
+		BusType      string   `json:"BusType"`
+		DriveLetters []string `json:"DriveLetters"`
 	}
 
 	raw := strings.TrimSpace(string(out))
@@ -86,17 +93,44 @@ func detectWindowsDisks() []DiskInfo {
 
 	disks := make([]DiskInfo, 0, len(parsed))
 	for _, d := range parsed {
+		letters := d.DriveLetters
+		if letters == nil {
+			letters = []string{}
+		}
 		disks = append(disks, DiskInfo{
-			Path:      fmt.Sprintf(`\\.\PhysicalDrive%d`, d.Number),
-			Name:      d.FriendlyName,
-			SizeBytes: d.Size,
-			SizeHuman: formatBytes(d.Size),
-			BusType:   d.BusType,
-			Removable: true,
-			IsSystem:  false,
+			Number:       d.Number,
+			Path:         fmt.Sprintf(`\\.\PhysicalDrive%d`, d.Number),
+			Name:         d.FriendlyName,
+			SizeBytes:    d.Size,
+			SizeHuman:    formatBytes(d.Size),
+			BusType:      d.BusType,
+			DriveLetters: letters,
+			Removable:    true,
+			IsSystem:     false,
+			Simulated:    false,
 		})
 	}
 	return disks
+}
+
+// verifyWindowsDiskSafe re-queries PowerShell immediately before any destructive operation.
+func verifyWindowsDiskSafe(diskPath string) (*DiskInfo, error) {
+	var target *DiskInfo
+	disks := detectWindowsDisks()
+	for i := range disks {
+		if strings.EqualFold(disks[i].Path, diskPath) {
+			copyDisk := disks[i]
+			target = &copyDisk
+			break
+		}
+	}
+	if target == nil {
+		return nil, fmt.Errorf("安全拦截：目标磁盘 %s 不在当前可移动非系统盘列表中（可能为系统盘、已拔出或非 USB/SD 设备）", diskPath)
+	}
+	if target.IsSystem || target.Simulated || target.Number < 0 {
+		return nil, fmt.Errorf("安全拦截：拒绝写入磁盘 %s", diskPath)
+	}
+	return target, nil
 }
 
 func detectLinuxDisks() []DiskInfo {
@@ -130,13 +164,16 @@ func detectLinuxDisks() []DiskInfo {
 			name = "USB Storage"
 		}
 		disks = append(disks, DiskInfo{
-			Path:      "/dev/" + d.Name,
-			Name:      name,
-			SizeBytes: d.Size,
-			SizeHuman: formatBytes(d.Size),
-			BusType:   strings.ToUpper(d.Tran),
-			Removable: true,
-			IsSystem:  false,
+			Number:       -1,
+			Path:         "/dev/" + d.Name,
+			Name:         name,
+			SizeBytes:    d.Size,
+			SizeHuman:    formatBytes(d.Size),
+			BusType:      strings.ToUpper(d.Tran),
+			DriveLetters: []string{},
+			Removable:    true,
+			IsSystem:     false,
+			Simulated:    false,
 		})
 	}
 	return disks

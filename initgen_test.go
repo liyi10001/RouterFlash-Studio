@@ -50,3 +50,26 @@ func TestGenerateInitScriptShellEscaping(t *testing.T) {
 		t.Errorf("expected pppoe proto in script:\n%s", script)
 	}
 }
+
+func TestGenerateInitScriptDisableIPv6(t *testing.T) {
+	script := generateInitScript(InitConfig{
+		Mode:        "main_dhcp",
+		LanIP:       "192.168.1.1",
+		DisableIPv6: true,
+	})
+	checks := []string{
+		"network.lan.delegate='0'",
+		"network.lan.ipv6='0'",
+		"network.wan.ipv6='0'",
+		"network.wan6.disabled='1'",
+		"dhcp.lan.ra='disabled'",
+		"dhcp.lan.dhcpv6='disabled'",
+		"dhcp.lan.ndp='disabled'",
+		"dhcp.@dnsmasq[0].filter_aaaa='1'",
+	}
+	for _, want := range checks {
+		if !strings.Contains(script, want) {
+			t.Errorf("expected IPv6 disable rule %q in script:\n%s", want, script)
+		}
+	}
+}
