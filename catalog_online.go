@@ -195,6 +195,20 @@ func matchSumKey(sums map[string]string, mustContain ...string) (string, string,
 	return keys[0], sums[keys[0]], true
 }
 
+func matchSumSuffix(sums map[string]string, suffix string) (string, string, bool) {
+	var keys []string
+	for k := range sums {
+		if strings.HasSuffix(k, suffix) {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) == 0 {
+		return "", "", false
+	}
+	sort.Strings(keys)
+	return keys[0], sums[keys[0]], true
+}
+
 func resolveOnlineCatalog(ctx context.Context, forceRefresh bool) OnlineCatalogResult {
 	onlineCache.mu.Lock()
 	if !forceRefresh && onlineCache.result != nil && time.Now().Before(onlineCache.expires) {
@@ -268,49 +282,27 @@ func resolveOnlineCatalog(ctx context.Context, forceRefresh bool) OnlineCatalogR
 	for i := range entries {
 		e := &entries[i]
 		switch e.Distro {
-		case "openwrt":
-			const base = "https://downloads.openwrt.org/releases/"
-			ver := fetchVer("openwrt", base)
+		case "openwrt", "immortalwrt":
+			base := "https://downloads.openwrt.org/releases/"
+			if e.Distro == "immortalwrt" {
+				base = "https://downloads.immortalwrt.org/releases/"
+			}
+			ver := fetchVer(e.Distro, base)
 			if ver == "" {
 				continue
 			}
-			sums := fetchSums("openwrt", base, ver, e.Target)
+			sums := fetchSums(e.Distro, base, ver, e.Target)
 			if sums == nil {
 				continue
 			}
 			var fname, sha string
 			var ok bool
-			if e.BootMode == "UEFI" {
+			if e.MatchSuffix != "" {
+				fname, sha, ok = matchSumSuffix(sums, e.MatchSuffix)
+			} else if e.BootMode == "UEFI" {
 				fname, sha, ok = matchSumKey(sums, "x86-64-generic", e.Filesystem, "combined-efi.img.gz")
 			} else {
 				fname, sha, ok = matchSumKey(sums, "x86-64-generic", e.Filesystem, "combined.img.gz")
-			}
-			if ok {
-				e.Version = ver
-				e.Filename = fname
-				e.DownloadURL = fmt.Sprintf("%s%s/targets/%s/%s", base, ver, e.Target, fname)
-				e.SHA256 = sha
-			}
-
-		case "immortalwrt":
-			const base = "https://downloads.immortalwrt.org/releases/"
-			ver := fetchVer("immortalwrt", base)
-			if ver == "" {
-				continue
-			}
-			sums := fetchSums("immortalwrt", base, ver, e.Target)
-			if sums == nil {
-				continue
-			}
-			var fname, sha string
-			var ok bool
-			switch {
-			case strings.Contains(e.ID, "x86-efi"):
-				fname, sha, ok = matchSumKey(sums, "x86-64-generic", e.Filesystem, "combined-efi.img.gz")
-			case strings.Contains(e.ID, "r5s"):
-				fname, sha, ok = matchSumKey(sums, "nanopi-r5s", e.Filesystem, ".img.gz")
-			case strings.Contains(e.ID, "r6s"):
-				fname, sha, ok = matchSumKey(sums, "nanopi-r6s", e.Filesystem, ".img.gz")
 			}
 			if ok {
 				e.Version = ver

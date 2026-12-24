@@ -59,3 +59,20 @@ func TestPickLatestIStoreOSFilename(t *testing.T) {
 		t.Fatalf("unexpected version: %s", ver)
 	}
 }
+
+func TestMatchSumSuffixNoCollision(t *testing.T) {
+	sums := map[string]string{
+		"openwrt-25.12.7-rockchip-armv8-friendlyarm_nanopi-r2s-squashfs-sysupgrade.img.gz":            "aaa",
+		"openwrt-25.12.7-rockchip-armv8-friendlyarm_nanopi-r2s-plus-squashfs-sysupgrade.img.gz":       "bbb",
+		"openwrt-25.12.7-rockchip-armv8-friendlyarm_nanopi-r4s-squashfs-sysupgrade.img.gz":            "ccc",
+		"openwrt-25.12.7-rockchip-armv8-friendlyarm_nanopi-r4s-enterprise-squashfs-sysupgrade.img.gz": "ddd",
+	}
+	name, sha, ok := matchSumSuffix(sums, "friendlyarm_nanopi-r2s-squashfs-sysupgrade.img.gz")
+	if !ok || sha != "aaa" || name != "openwrt-25.12.7-rockchip-armv8-friendlyarm_nanopi-r2s-squashfs-sysupgrade.img.gz" {
+		t.Fatalf("R2S suffix match collided: %v %s %s", ok, name, sha)
+	}
+	_, sha4, ok4 := matchSumSuffix(sums, "friendlyarm_nanopi-r4s-squashfs-sysupgrade.img.gz")
+	if !ok4 || sha4 != "ccc" {
+		t.Fatalf("R4S suffix match collided: %v %s", ok4, sha4)
+	}
+}

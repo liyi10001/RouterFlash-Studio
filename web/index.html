@@ -51,7 +51,7 @@
       border-radius: 8px; padding: 8px 10px; font-size: 13px;
     }
     textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; min-height: 64px; resize: vertical; }
-    .list { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
+    .list { display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; }
     .item {
       border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; cursor: pointer;
       background: rgba(13,21,38,.7); transition: .15s;
@@ -119,7 +119,7 @@
             <button data-distro="immortalwrt">ImmortalWrt</button>
           </div>
           <div style="margin-bottom:8px;">
-            <input id="searchBox" placeholder="搜索型号或启动方式，例如 x86、R4S、UEFI、ext4..." />
+            <input id="searchBox" placeholder="搜索型号，例如 R2S、R2C、R3S、R4S、R5S、R6S、R76S、x86、ext4..." />
           </div>
           <div class="list" id="fwList"></div>
 
