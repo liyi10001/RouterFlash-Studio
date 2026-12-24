@@ -174,6 +174,9 @@ func (m *flashManager) saveInitBundle(req FlashRequest, script string) (string, 
 	if err := os.WriteFile(scriptPath, []byte(script), 0o644); err != nil {
 		return "", applyCmd
 	}
+	if req.Init.SetupPassWall {
+		_ = os.WriteFile(filepath.Join(outDir, "setup-passwall.sh"), []byte(generatePassWallSetupScript()), 0o755)
+	}
 	return scriptPath, applyCmd
 }
 

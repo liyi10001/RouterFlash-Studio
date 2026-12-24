@@ -165,8 +165,9 @@ func TestGeneratedShellScriptsPassSyntaxCheck(t *testing.T) {
 			EnableSSH:    true,
 			AutoExpand:   true,
 			DisableIPv6:  true,
-			BridgeAllLAN: true,
-			PerfBoost:    true,
+			BridgeAllLAN:  true,
+			PerfBoost:     true,
+			SetupPassWall: true,
 		})
 		p := filepath.Join(dir, "init-"+m+".sh")
 		if err := os.WriteFile(p, []byte(script), 0o644); err != nil {

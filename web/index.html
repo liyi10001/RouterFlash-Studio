@@ -244,8 +244,10 @@
           <button id="doneEjectBtn" class="success">安全弹出存储卡</button>
           <button id="cmdTargetToggleBtn">导入目标：新卡首次 192.168.1.1</button>
           <button id="copyCmdBtn" class="primary">复制一键导入命令</button>
+          <button id="copyPwCmdBtn">复制 PassWall 就绪命令</button>
         </div>
         <div class="cmd-box" id="applyCmdBox"></div>
+        <div class="small" style="margin-top:6px;">联网后只需在终端跑一次 <code>sh /root/setup-passwall.sh</code>，即可自动装好纯净 PassWall + 阿里/DNSPod DoH（5053/5054），进去粘贴节点就能用！</div>
       </div>
     </div>
 
@@ -269,7 +271,8 @@
           <li><strong>先配好新硬路由</strong>：接光猫正常拨号、设好 Wi-Fi、定好 LAN IP（如 <code id="gGw">192.168.50.1</code>），顺手把新硬路由的 <strong>IPv6 关掉</strong>（<strong>DHCP 先留着别急关</strong>）；</li>
           <li><strong>新软路由单机导入配置（先不接硬路由）</strong>：新卡插进新软路由通电，网线直连 <strong>电脑 ↔ 新软路由</strong>，等 <code>http://192.168.1.1</code> 能打开后，在 <code>C:\Users\lizi1\Downloads\RouterFlash-Studio</code> 地址栏输入 <code>cmd</code> 回车，粘贴 <strong>一键导入命令</strong> 回车（新机默认无密码直接回车）——重启后它就变成 <code id="gIp">192.168.50.3</code>，先拔掉和电脑的线；</li>
           <li><strong>去新硬路由关闭 DHCP</strong>：登录 <code id="gGw2">192.168.50.1</code> 后台关闭 <strong>DHCP 服务器</strong>（再确认 IPv6 仍是关闭）；</li>
-          <li><strong>插线合体</strong>：用一根网线连 <strong>新硬路由 LAN ↔ 新软路由任意网口</strong>（已全网口盲插！），手机/电脑重连 Wi-Fi 即可自动获得纯 IPv4 地址、网关和 DNS。</li>
+          <li><strong>插线合体</strong>：用一根网线连 <strong>新硬路由 LAN ↔ 新软路由任意网口</strong>（已全网口盲插！），手机/电脑重连 Wi-Fi 即可自动获得纯 IPv4 地址、网关和 DNS；</li>
+          <li><strong>一键装好纯净 PassWall + DoH（只差粘贴节点！）</strong>：软路由联网后，在电脑 <code>cmd</code> 执行 <code>ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL root@<span id="gIp3">192.168.50.3</span> "sh /root/setup-passwall.sh"</code>，装完打开后台「服务 → PassWall」粘贴节点保存启用即可！</li>
         </ol>
         <div style="font-weight:700;color:#34d399;margin-bottom:4px;">场景 B：替换家里已有的旧卡（如楼下 R5C / 楼上 R2S）</div>
         <ul style="margin:0 0 10px 18px;padding:0;">
@@ -354,6 +357,7 @@
         <label><input type="checkbox" id="installZhCn" checked /> 自动装中文</label>
         <label><input type="checkbox" id="enableSsh" checked /> 开启 SSH</label>
         <label><input type="checkbox" id="autoExpand" checked /> 注入扩容脚本（告别 128MB）</label>
+        <label><input type="checkbox" id="setupPassWall" checked /> 附带纯净 PassWall + DoH 安装助手</label>
       </div>
       <div class="status-box" id="wiringBox"></div>
       <label class="field">自定义首启命令（可选）</label>
@@ -362,6 +366,7 @@
         <button id="injectBtn">离线注入 / 生成便携包</button>
         <button id="downloadScriptBtn">导出 99-routerflash-init</button>
         <button id="downloadExpandBtn">导出 expand-storage.sh</button>
+        <button id="downloadPasswallBtn">导出 setup-passwall.sh</button>
         <button id="probeRouterBtn">探测软路由在线</button>
       </div>
       <div class="small" id="injectStatus" style="margin-top:6px;"></div>
@@ -380,6 +385,7 @@
     let downloadedItems = [];
     let latestScript = '';
     let latestExpandScript = '';
+    let latestPasswallScript = '';
     let latestApplyCmd = '';
     let cmdUseFirstBootIP = true;
     let catalogTrack = '24.10';
@@ -390,7 +396,7 @@
 
     function saveState() {
       const ids = ['mode','hostname','lanIp','gateway','dns','mirror','timezone','imgPathInput','expectedSha','customScript'];
-      const chks = ['disableIpv6','bridgeAllLan','perfBoost','installZhCn','enableSsh','autoExpand','fullVerify','autoExpandDisk'];
+      const chks = ['disableIpv6','bridgeAllLan','perfBoost','installZhCn','enableSsh','autoExpand','setupPassWall','fullVerify','autoExpandDisk'];
       const s = { selectedFwId, activePreset };
       ids.forEach(id => { s[id] = document.getElementById(id).value; });
       chks.forEach(id => { s[id] = document.getElementById(id).checked; });
@@ -407,7 +413,7 @@
         ['mode','hostname','lanIp','gateway','dns','mirror','timezone','imgPathInput','expectedSha','customScript'].forEach(id => {
           if (typeof s[id] === 'string') document.getElementById(id).value = s[id];
         });
-        ['disableIpv6','bridgeAllLan','perfBoost','installZhCn','enableSsh','autoExpand','fullVerify','autoExpandDisk'].forEach(id => {
+        ['disableIpv6','bridgeAllLan','perfBoost','installZhCn','enableSsh','autoExpand','setupPassWall','fullVerify','autoExpandDisk'].forEach(id => {
           if (typeof s[id] === 'boolean') document.getElementById(id).checked = s[id];
         });
       } catch {}
@@ -559,6 +565,7 @@
         disableIpv6: document.getElementById('disableIpv6').checked,
         bridgeAllLan: document.getElementById('bridgeAllLan').checked,
         perfBoost: document.getElementById('perfBoost').checked,
+        setupPassWall: document.getElementById('setupPassWall').checked,
         customScript: document.getElementById('customScript').value,
       };
     }
@@ -574,7 +581,7 @@
       const gwVal = document.getElementById('gateway').value.trim() || '192.168.50.1';
       const ipVal = document.getElementById('lanIp').value.trim() || '192.168.50.3';
       ['gGw','gGw2'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = gwVal; });
-      ['gIp','gIp2'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = ipVal; });
+      ['gIp','gIp2','gIp3'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = ipVal; });
       saveState();
       const res = await fetch('/api/init-script', {
         method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -583,6 +590,7 @@
       const data = await res.json();
       latestScript = data.script || '';
       latestExpandScript = data.expandScript || '';
+      latestPasswallScript = data.passwallScript || '';
       document.getElementById('scriptPreview').textContent = latestScript;
     }
 
@@ -1094,6 +1102,20 @@
       a.href = URL.createObjectURL(new Blob([latestScript], {type: 'text/x-shellscript;charset=utf-8'}));
       a.download = '99-routerflash-init'; a.click(); URL.revokeObjectURL(a.href);
     };
+    document.getElementById('copyPwCmdBtn').onclick = async () => {
+      const ip = document.getElementById('lanIp').value.trim() || '192.168.50.3';
+      const cmd = `ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL root@${ip} "sh /root/setup-passwall.sh"`;
+      try {
+        await navigator.clipboard.writeText(cmd);
+        document.getElementById('copyPwCmdBtn').textContent = '已复制 ✓';
+        setTimeout(() => document.getElementById('copyPwCmdBtn').textContent = '复制 PassWall 就绪命令', 1500);
+      } catch { alert(cmd); }
+    };
+    document.getElementById('downloadPasswallBtn').onclick = () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([latestPasswallScript], {type: 'text/x-shellscript;charset=utf-8'}));
+      a.download = 'setup-passwall.sh'; a.click(); URL.revokeObjectURL(a.href);
+    };
     document.getElementById('downloadExpandBtn').onclick = () => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([latestExpandScript], {type: 'text/x-shellscript;charset=utf-8'}));
@@ -1111,7 +1133,7 @@
       el.textContent = res.ok ? `${data.ip} → 网页(:80): ${data.http80 ? '✅' : '⚪'} · SSH(:22): ${data.ssh22 ? '✅' : '⚪'}` : `❌ ${data.error}`;
     };
 
-    ['mode','hostname','lanIp','rootPassword','gateway','dns','pppoeUser','pppoePass','mirror','timezone','installZhCn','enableSsh','autoExpand','disableIpv6','bridgeAllLan','perfBoost','customScript']
+    ['mode','hostname','lanIp','rootPassword','gateway','dns','pppoeUser','pppoePass','mirror','timezone','installZhCn','enableSsh','autoExpand','disableIpv6','bridgeAllLan','perfBoost','setupPassWall','customScript']
       .forEach(id => document.getElementById(id).addEventListener('input', updatePreview));
 
     // Boot
